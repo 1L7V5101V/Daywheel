@@ -6,8 +6,10 @@ from app.schemas.timewheel import (
     CategoryCreate, CategoryPatch, TypeCreate, TypePatch, DisplayOrder,
     Quick, Backfill, RecordCreate, RecordPatch, Boundary, Timestamp,
     CategoryResponse, TypeResponse, CategoriesResponse, RecordResponse, RecordsResponse,
+    MonthStatsResponse, HeatmapStatsResponse,
 )
 from app.services.timewheel_service import TimewheelService
+from app.services.timewheel_stats import TimewheelStats
 
 router = APIRouter(prefix='/timewheel', tags=['timewheel'])
 
@@ -16,6 +18,23 @@ def service(identity=Depends(data_identity), db=Depends(database)):
 
 def changes(body):
     return body.model_dump(exclude_unset=True)
+
+
+def stats_service(identity=Depends(data_identity), db=Depends(database)):
+    return TimewheelStats(db, identity.user.id)
+
+
+@router.get('/stats/month', response_model=MonthStatsResponse)
+def month_stats(month: str, tz: str = 'UTC', svc=Depends(stats_service)):
+    return svc.month(month, tz)
+
+
+@router.get('/stats/heatmap', response_model=HeatmapStatsResponse)
+def heatmap_stats(from_date: Annotated[str, Query(alias='from')],
+                  to_date: Annotated[str, Query(alias='to')], tz: str = 'UTC',
+                  category_id: str | None = None, type_id: str | None = None,
+                  svc=Depends(stats_service)):
+    return svc.heatmap(from_date, to_date, tz, category_id, type_id)
 
 @router.get('/categories', response_model=CategoriesResponse)
 def list_categories(include_archived: bool = False, svc=Depends(service)):

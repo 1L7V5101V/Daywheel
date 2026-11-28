@@ -58,6 +58,8 @@ function times<T extends object>(body: T): T { const result = { ...body } as Rec
     if (result[key] != null)
         result[key] = toWholeSecondIso(result[key] as string); return result as T; }
 export const timewheelApi = {
+    getMonthStats,
+    getHeatmapStats,
     categories: (includeArchived = false) => http<Categories>(`${root}/categories?include_archived=${includeArchived}`),
     createCategory: (body: {
         name: string;
@@ -99,3 +101,24 @@ export const timewheelApi = {
     adjustBoundary: (body: Boundary) => http<ActivityRecord[]>(root + '/records/adjust-boundary', 'POST', times(body)),
     deleteRecord: (id: string) => http<void>(idPath('records', id), 'DELETE'),
 };
+export interface StatsMetadata { tz: string; server_now: string; first_record_start_at: string | null }
+export interface StatsSegment { start_offset_seconds: number; end_offset_seconds: number; kind: 'activity' | 'unrecorded'; category_id: string | null; activity_type_id: string | null; color: string }
+export interface MonthDay { date: string; day_duration_seconds: number; recorded_seconds: number; unrecorded_seconds: number; segments: StatsSegment[] }
+export interface CategoryTotal { category_id: string; name: string; color: string; archived: boolean; duration_seconds: number }
+export interface MonthStatsResponse extends StatsMetadata { month: string; days: MonthDay[]; category_totals: CategoryTotal[]; unrecorded_seconds: number }
+export interface HeatmapStatsResponse extends StatsMetadata {
+ from_date: string; to_date: string;
+ selection: { kind: 'all' | 'category' | 'type'; id: string | null; name: string; color: string };
+ days: { date: string; duration_seconds: number }[];
+ summary: { total_seconds: number; recorded_days: number; average_denominator_days: number; daily_average_seconds: number };
+}
+export const deviceTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+export function getMonthStats(month: string, tz = deviceTimeZone()) {
+ return http<MonthStatsResponse>(root + '/stats/month?' + new URLSearchParams({ month, tz }));
+}
+export function getHeatmapStats(from: string, to: string, selection: { category_id?: string; type_id?: string } = {}, tz = deviceTimeZone()) {
+ const params = new URLSearchParams({ from, to, tz });
+ if (selection.type_id) params.set('type_id', selection.type_id);
+ else if (selection.category_id) params.set('category_id', selection.category_id);
+ return http<HeatmapStatsResponse>(root + '/stats/heatmap?' + params);
+}

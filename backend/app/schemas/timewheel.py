@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from typing import Annotated
+from typing import Annotated, Literal
 from pydantic import BeforeValidator, Field, model_validator
 from app.schemas.requests import Input
 
@@ -120,4 +120,69 @@ class RecordsResponse(Input):
     server_now: str
     first_record_start_at: str | None
     latest_record_end_at: str | None
+
+
+class StatsMetadata(Input):
+    tz: str
+    server_now: str
+    first_record_start_at: str | None
+
+
+class StatsSegment(Input):
+    start_offset_seconds: int = Field(description='Elapsed UTC seconds since local midnight, including DST changes')
+    end_offset_seconds: int
+    kind: Literal['activity', 'unrecorded']
+    category_id: str | None
+    activity_type_id: str | None
+    color: str
+
+
+class MonthDay(Input):
+    date: str
+    day_duration_seconds: int
+    recorded_seconds: int
+    unrecorded_seconds: int
+    segments: list[StatsSegment]
+
+
+class CategoryTotal(Input):
+    category_id: str
+    name: str
+    color: str
+    archived: bool
+    duration_seconds: int
+
+
+class MonthStatsResponse(StatsMetadata):
+    month: str
+    days: list[MonthDay]
+    category_totals: list[CategoryTotal]
+    unrecorded_seconds: int
+
+
+class HeatmapSelection(Input):
+    kind: Literal['all', 'category', 'type']
+    id: str | None
+    name: str
+    color: str
+
+
+class HeatmapDay(Input):
+    date: str
+    duration_seconds: int
+
+
+class HeatmapSummary(Input):
+    total_seconds: int
+    recorded_days: int
+    average_denominator_days: int
+    daily_average_seconds: float = Field(description='Total seconds divided by elapsed days containing any concrete activity; zero if no eligible days')
+
+
+class HeatmapStatsResponse(StatsMetadata):
+    from_date: str
+    to_date: str
+    selection: HeatmapSelection
+    days: list[HeatmapDay]
+    summary: HeatmapSummary
 

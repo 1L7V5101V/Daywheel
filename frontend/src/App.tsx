@@ -4,6 +4,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { api } from './api';
 import { queryClient } from './api/client';
 import AuthPage from './features/auth/AuthPage';
+import TimeWheelHistoryPage from './features/timewheel/TimeWheelHistoryPage';
 import TimeWheelPage from './features/timewheel/TimeWheelPage';
 import SettingsPage from './features/settings/SettingsPage';
 import Shell from './components/layout/Shell';
@@ -19,5 +20,5 @@ export default function App() {
  if(auth.isPending) return <main className="loading" role="status">正在连接 Daywheel…</main>;
  if(auth.error) return <main className="loading"><LoadError error={auth.error} retry={()=>void auth.refetch()}/></main>;
  if(!auth.data.user) return <AuthPage initialized={auth.data.initialized}/>;
- return <Shell user={auth.data.user} settings={settings.data}>{settings.error && <LoadError error={settings.error} retry={()=>void settings.refetch()}/>}<Routes><Route path="/timewheel" element={<TimeWheelPage/>}/><Route path="/todo" element={<Placeholder name="todo"/>}/><Route path="/journal" element={<Placeholder name="journal"/>}/><Route path="/settings" element={<SettingsPage user={auth.data.user}/>}/><Route path="*" element={<Navigate to="/timewheel" replace/>}/></Routes></Shell>;
+ return <Shell user={auth.data.user} settings={settings.data}>{settings.error && <LoadError error={settings.error} retry={()=>void settings.refetch()}/>}<Routes><Route path="/timewheel/history" element={<TimeWheelHistoryPage/>}/><Route path="/timewheel" element={<TimeWheelPage/>}/><Route path="/todo" element={<Placeholder name="todo"/>}/><Route path="/journal" element={<Placeholder name="journal"/>}/><Route path="/settings" element={<SettingsPage user={auth.data.user}/>}/><Route path="*" element={<Navigate to="/timewheel" replace/>}/></Routes></Shell>;
 }

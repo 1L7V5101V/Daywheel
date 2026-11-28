@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, GripVertical } from 'lucide-react';
-import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { Link, useSearchParams } from 'react-router-dom';
 import { timewheelApi, type ActivityType, type Boundary, type Selection } from '../../api/timewheel';
 import { ApiError, queryClient } from '../../api/client';
 import { LoadError } from '../../components/shared/Feedback';
@@ -9,6 +9,8 @@ import TimeWheelSvg from '../../components/shared/TimeWheelSvg';
 import type { WheelSegment } from '../../components/shared/timewheelGeometry';
 import { splitDay } from '../../components/shared/timewheelGeometry';
 import { clock, dayRange, duration, localDate, localInput, toWholeSecondIso } from '../../lib/timewheel';
+import { selectedDate } from '../../lib/calendar';
+import TimeWheelHeader from './TimeWheelHeader';
 import RecordModal from './RecordModal';
 function QuickButton({ type, disabled, color, onQuick, onLong, onMove }: {
     type: ActivityType;
@@ -66,7 +68,9 @@ function SqueezeDialog({ onConfirm, onCancel, label }: {
     label: string;
 }) { const ref = useRef<HTMLDialogElement>(null); useEffect(() => { ref.current?.showModal(); }, []); return <dialog ref={ref} onCancel={onCancel} aria-labelledby="squeeze-title"><h2 id="squeeze-title">删除被挤掉的记录？</h2><p>{label}</p><p>确认后将删除该记录并保存边界调整。取消会恢复拖动前的状态。</p><div className="actions"><button className="danger" onClick={onConfirm}>确认删除并保存</button><button onClick={onCancel}>取消调整</button></div></dialog>; }
 export default function TimeWheelPage() {
-    const [day, setDay] = useState(localDate());
+    const [searchParams, setSearchParams] = useSearchParams();
+    const day = selectedDate(searchParams.toString(), localDate());
+    const setDay = (value: string) => { const next = new URLSearchParams(searchParams); next.set('date', value); setSearchParams(next); };
     const [now, setNow] = useState(Date.now());
     const [busy, setBusy] = useState(false);
     const lock = useRef(false);
@@ -81,9 +85,9 @@ export default function TimeWheelPage() {
         name: string;
     } | null>(null);
     const [confirm, setConfirm] = useState<Boundary | null>(null);
-    const categories = useQuery({ queryKey: ['timewheel', 'categories'], queryFn: () => timewheelApi.categories(true) });
+    const categories = useQuery({ queryKey: ['timewheel', 'categories'], queryFn: () => timewheelApi.categories(true), staleTime: 30_000 });
     const [start, end] = dayRange(day);
-    const records = useQuery({ queryKey: ['timewheel', 'records', day], queryFn: () => timewheelApi.records(start, end), refetchInterval: 30000 });
+    const records = useQuery({ queryKey: ['timewheel', 'records', day], queryFn: async () => ({ ...await timewheelApi.records(start, end), day }), refetchInterval: 30000, staleTime: 30_000, placeholderData: keepPreviousData });
     useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
     async function refresh() { await queryClient.invalidateQueries({ queryKey: ['timewheel'] }); }
     async function run(fn: () => Promise<unknown>) { if (lock.current)
@@ -126,16 +130,15 @@ export default function TimeWheelPage() {
         throw e;
     } }); }
     function moveDay(delta: number) { const d = new Date(day + 'T12:00:00'); d.setDate(d.getDate() + delta); setDay(localDate(d)); }
-    if ((!categories.data && categories.error) || (!records.data && records.error))
-        return <LoadError error={categories.error ?? records.error!} retry={() => { void categories.refetch(); void records.refetch(); }}/>;
-    if (!categories.data || !records.data)
-        return <p role="status">正在读取时间轮…</p>;
     const data = records.data;
-    const total = splitDay(data.records, day, data.first_record_start_at, now).filter(s => s.record && !s.record.is_unrecorded).reduce((n, s) => n + s.end - s.start, 0);
+    const displayDay = data?.day ?? day;
+    const total = splitDay(data?.records ?? [], displayDay, data?.first_record_start_at ?? null, now).filter(s => s.record && !s.record.is_unrecorded).reduce((n, s) => n + s.end - s.start, 0);
     const unrecorded = { id: 'unrecorded', name: '未记录' } as ActivityType;
-    return <section className="timewheel-page">{(categories.error || records.error) && <LoadError error={categories.error ?? records.error!} retry={() => { void categories.refetch(); void records.refetch(); }}/>}<header className="timewheel-heading"><div><h1>时间轮</h1><p className="page-description">我已经做了什么</p></div><div className="date-navigation"><button aria-label="上一天" onClick={() => moveDay(-1)}><ChevronLeft size={18}/></button><label className="date-label"><span className="sr-only">选择日期</span><input type="date" className="font-mono-time" value={day} onChange={e => { if (e.target.value)
-        setDay(e.target.value); }}/></label><button aria-label="下一天" disabled={day >= localDate()} onClick={() => moveDay(1)}><ChevronRight size={18}/></button><button onClick={() => setDay(localDate())}>今天</button></div></header>
- <div className="timewheel-layout"><div><TimeWheelSvg day={day} now={now} records={data.records} categories={categories.data} anchor={data.first_record_start_at} disabled={busy || !!confirm} backfill={backfill ?? undefined} onBackfillEnd={(ms, commit) => { if (commit)
+    return <section className="timewheel-page"><TimeWheelHeader description="我已经做了什么" controls={<div className="date-navigation"><button aria-label="上一天" onClick={() => moveDay(-1)}><ChevronLeft size={18}/></button><label className="date-label"><span className="sr-only">选择日期</span><input type="date" className="font-mono-time" value={day} onChange={e => { if (e.target.value)
+        setDay(e.target.value); }}/></label><button aria-label="下一天" disabled={day >= localDate()} onClick={() => moveDay(1)}><ChevronRight size={18}/></button><button onClick={() => setDay(localDate())}>今天</button></div>}/>
+ {(categories.error || records.error) && <LoadError error={categories.error ?? records.error!} retry={() => { void categories.refetch(); void records.refetch(); }}/>}
+
+ {data && categories.data ? <><div className="timewheel-layout"><div><TimeWheelSvg day={displayDay} now={now} records={data.records} categories={categories.data} anchor={data.first_record_start_at} disabled={busy || !!confirm || records.isPlaceholderData} backfill={backfill ?? undefined} onBackfillEnd={(ms, commit) => { if (commit)
         void submitBackfill(ms);
     else
         setBackfill(b => b ? { ...b, end: ms } : null); }} onSelect={s => { if (s.record) {
@@ -143,12 +146,13 @@ export default function TimeWheelPage() {
         return;
     } void run(async () => { if (!data.first_record_start_at)
         return false; const all = await timewheelApi.records(Date.parse(data.first_record_start_at), Date.now()); const rows = all.records.sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at)); const previous = rows.filter(r => Date.parse(r.end_at) <= s.start).at(-1); const next = rows.find(r => Date.parse(r.start_at) >= s.end); setModal({ start: previous ? Date.parse(previous.end_at) : Date.parse(data.first_record_start_at!), end: next ? Math.min(Date.parse(next.start_at), Date.now()) : Date.now() }); return false; }); }} onBoundary={b => void adjust(b)}/><p className="day-total">当天已记录 <span className="font-mono-time">{duration(total)}</span></p></div>
- <div className="quick-panel"><h2>记录活动</h2><p className="hint">单击记录 · 原地长按补录 · 拖动手柄排序</p>{types.length === 0 && <p>还没有活动，先到<Link to="/settings">设置</Link>添加一个。</p>}<div className="quick-grid">{[...types, unrecorded].map(t => <QuickButton key={t.id} type={t} disabled={busy || !!backfill || !!confirm} color={t.id === 'unrecorded' ? '#B6B7BA' : colorFor(t)} onQuick={() => void run(() => t.id === 'unrecorded' ? timewheelApi.markUnrecorded() : timewheelApi.quick(t.id))} onLong={() => begin(t.id === 'unrecorded' ? undefined : t)} onMove={(id, target) => { const order = types.map(t => t.id); const from = order.indexOf(id), to = order.indexOf(target); if (from < 0 || to < 0)
+ <div className="quick-panel"><h2>记录活动</h2><p className="hint">单击记录 · 原地长按补录 · 拖动手柄排序</p>{types.length === 0 && <p>还没有活动，先到<Link to="/settings">设置</Link>添加一个。</p>}<div className="quick-grid">{[...types, unrecorded].map(t => <QuickButton key={t.id} type={t} disabled={busy || !!backfill || !!confirm || records.isPlaceholderData} color={t.id === 'unrecorded' ? '#B6B7BA' : colorFor(t)} onQuick={() => void run(() => t.id === 'unrecorded' ? timewheelApi.markUnrecorded() : timewheelApi.quick(t.id))} onLong={() => begin(t.id === 'unrecorded' ? undefined : t)} onMove={(id, target) => { const order = types.map(t => t.id); const from = order.indexOf(id), to = order.indexOf(target); if (from < 0 || to < 0)
         return; order.splice(to, 0, ...order.splice(from, 1)); void run(() => timewheelApi.displayOrder(order.map((id, display_order) => ({ id, display_order })))); }}/>)}</div><p className="hint">键盘 Enter 记录，Shift + Enter 补录。</p>
  {backfill && <div className="backfill-panel"><h3>补录 · {backfill.name}</h3><p className="font-mono-time">固定起点 {localInput(backfill.start).replace('T', ' ')}</p><p className="hint">拖动圆盘结束线并松手保存，或切换日期选择跨日终点。</p><label>结束日期与时间<input type="datetime-local" step="1" min={localInput(backfill.start)} max={localInput(now)} value={localInput(backfill.end)} onChange={e => { const ms = Date.parse(e.target.value); if (Number.isFinite(ms))
         setBackfill({ ...backfill, end: Math.max(backfill.start, Math.min(now, ms)) }); }}/></label><div className="actions"><button disabled={busy || backfill.end <= backfill.start} onClick={() => void submitBackfill(backfill.end)}>确认补录</button><button onClick={() => setBackfill(null)}>取消</button></div></div>}
  {busy && <p role="status">正在保存…</p>}{message && <p role={failed ? 'alert' : 'status'} className={'feedback' + (failed ? ' error' : '')}>{message}</p>}</div></div>
  {modal && <RecordModal record={modal.record} start={modal.record ? Date.parse(modal.record.start_at) : modal.start} end={modal.record ? Date.parse(modal.record.end_at) : modal.end} categories={categories.data} onClose={() => setModal(null)} onSaved={refresh}/>}
  {confirm && <SqueezeDialog label={(() => { const r = data.records.find(r => r.id === confirm.confirm_delete_record_id); return r ? `${localInput(r.start_at).replace('T', ' ')} 至 ${localInput(r.end_at).replace('T', ' ')}` : '被挤掉的相邻记录'; })()} onCancel={() => { setConfirm(null); setMessage('已取消，边界未保存'); }} onConfirm={() => { const b = confirm; setConfirm(null); void adjust(b); }}/>}
+ </> : <div className="timewheel-loading" role="status">{categories.error || records.error ? '时间轮暂时无法显示，请重试。' : '正在读取时间轮…'}</div>}
  </section>;
 }
