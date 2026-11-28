@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "test": "node tests/api-contract.mjs && node tests/timewheel-contract.mjs && node tests/timewheel-stats.mjs"
+    "test": "node tests/api-contract.mjs && node tests/timewheel-contract.mjs && node tests/timewheel-stats.mjs && node tests/todo-contract.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",

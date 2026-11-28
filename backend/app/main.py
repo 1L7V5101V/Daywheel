@@ -8,6 +8,7 @@ from app.db.session import make_engine, immediate_transaction
 from app.api.v1.auth import router as auth_router
 from app.api.v1.settings import router as settings_router
 from app.api.v1.timewheel import router as timewheel_router
+from app.api.v1.todos import router as todos_router
 from app.services.seed_service import seed
 from app.services.auth_service import hasher, now_seconds
 from app.models import User
@@ -38,6 +39,7 @@ def create_app(settings: Settings | None = None):
     app.include_router(auth_router, prefix="/api/v1")
     app.include_router(settings_router, prefix="/api/v1")
     app.include_router(timewheel_router, prefix="/api/v1")
+    app.include_router(todos_router, prefix="/api/v1")
     # Short authentication paths also support the standalone initialization page.
     app.include_router(auth_router, include_in_schema=False)
     @app.get("/api/v1/health")
