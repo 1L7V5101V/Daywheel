@@ -15,6 +15,7 @@ from app.api.v1.settings import router as settings_router
 from app.api.v1.timewheel import router as timewheel_router
 from app.api.v1.todos import router as todos_router
 from app.api.v1.journal import router as journal_router
+from app.api.v1.data import router as data_router
 from app.services.seed_service import seed
 from app.services.auth_service import hasher, now_seconds
 from app.models import User
@@ -27,6 +28,7 @@ def create_app(settings: Settings | None = None):
     async def lifespan(app):
         app.state.engine = make_engine(settings.db_path)
         app.state.challenges = {}
+        app.state.import_previews = {}
         stop = asyncio.Event()
         scheduler = None
         try:
@@ -47,6 +49,7 @@ def create_app(settings: Settings | None = None):
                 await scheduler
             app.state.engine.dispose()
             app.state.challenges.clear()
+            app.state.import_previews.clear()
     app = FastAPI(title="Daywheel", lifespan=lifespan)
     app.state.settings = settings
     app.state.ws_manager = ConnectionManager(settings)
@@ -57,6 +60,7 @@ def create_app(settings: Settings | None = None):
     app.include_router(timewheel_router, prefix="/api/v1")
     app.include_router(todos_router, prefix="/api/v1")
     app.include_router(journal_router, prefix="/api/v1")
+    app.include_router(data_router, prefix="/api/v1")
     # Short authentication paths also support the standalone initialization page.
     app.include_router(auth_router, include_in_schema=False)
     @app.get("/api/v1/health")
