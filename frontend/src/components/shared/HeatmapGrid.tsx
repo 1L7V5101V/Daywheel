@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { localDate } from '../../lib/timewheel';
 import { heatColor, heatLevel, weekGrid } from '../../lib/calendar';
-export interface HeatmapRow { id: string; name: string; color: string; days: { date: string; value: number }[] }
+export interface HeatmapRow { id: string; name: string; color: string; maxValue?: number; days: { date: string; value: number }[] }
 export interface HeatmapGridProps {
  from: string; to: string; rows: HeatmapRow[]; today?: string;
  formatValue?: (value: number, date: string, row: HeatmapRow) => string;
@@ -24,7 +24,7 @@ export default function HeatmapGrid({ from, to, rows, today = localDate(), forma
    <div className="heatmap-months" style={{ gridTemplateColumns: `repeat(${weeks.length}, 14px)` }}>{labels.map((label, i) => <span key={i}>{label}</span>)}</div>
    {rows.map(row => {
     const values = new Map(row.days.filter(day => day.date >= from && day.date <= to).map(day => [day.date, day.value]));
-    const maxValue = Math.max(0, ...values.values());
+    const maxValue = row.maxValue ?? Math.max(0, ...values.values());
     return <div className="heatmap-row" key={row.id}><h3><i className="activity-dot" style={{ background: row.color }}/>{row.name}</h3>
      <div className="heatmap-grid" style={{ gridTemplateColumns: `repeat(${weeks.length}, 14px)` }}>
       {weeks.flatMap((week, column) => week.map((date, day) => date ? <button key={date} type="button" className="heatmap-cell" style={{ gridColumn: column + 1, gridRow: day + 1, background: heatColor(heatLevel(values.get(date) ?? 0, maxValue), row.color) }} disabled={date > today || !onSelectDate} title={`${date} · ${formatValue(values.get(date) ?? 0, date, row)}`} aria-label={`${date} · ${formatValue(values.get(date) ?? 0, date, row)}`} onClick={() => onSelectDate?.(date)}/> : null))}
