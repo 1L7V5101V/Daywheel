@@ -1,0 +1,46 @@
+from contextlib import asynccontextmanager
+from pathlib import Path
+from alembic import command
+from alembic.config import Config
+from fastapi import FastAPI
+from app.config import Settings
+from app.db.session import make_engine, immediate_transaction
+from app.api.v1.auth import router as auth_router
+from app.api.v1.settings import router as settings_router
+from app.services.seed_service import seed
+from app.services.auth_service import hasher, now_seconds
+from app.models import User
+from sqlalchemy import select
+
+
+def create_app(settings: Settings | None = None):
+    settings = settings or Settings()
+    @asynccontextmanager
+    async def lifespan(app):
+        app.state.engine = make_engine(settings.db_path)
+        app.state.challenges = {}
+        try:
+            config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+            config.set_main_option("script_location", str(Path(__file__).resolve().parents[1] / "alembic"))
+            config.attributes["engine"] = app.state.engine
+            command.upgrade(config, "head")
+            if settings.admin_username:
+                with immediate_transaction(app.state.engine) as db:
+                    if db.scalar(select(User.id).limit(1)) is None:
+                        seed(db, settings.admin_username, hasher.hash(settings.admin_password), settings.primary_timezone, now_seconds())
+            yield
+        finally:
+            app.state.engine.dispose()
+            app.state.challenges.clear()
+    app = FastAPI(title="Daywheel", lifespan=lifespan)
+    app.state.settings = settings
+    app.include_router(auth_router, prefix="/api/v1")
+    app.include_router(settings_router, prefix="/api/v1")
+    # Short authentication paths also support the standalone initialization page.
+    app.include_router(auth_router, include_in_schema=False)
+    @app.get("/api/v1/health")
+    def health():
+        return {"status": "ok"}
+    return app
+
+app = create_app()

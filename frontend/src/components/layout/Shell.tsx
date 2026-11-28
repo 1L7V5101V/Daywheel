@@ -1,0 +1,16 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { NavLink, useLocation } from 'react-router-dom';
+import { CircleDashed, ListTodo, Heart, Settings as SettingsIcon, LogOut } from 'lucide-react';
+import { api } from '../../api';
+import { queryClient } from '../../api/client';
+import type { Settings, User } from '../../api/types';
+import { deviceTimezone } from '../../lib/theme';
+import { useAction } from '../shared/Feedback';
+const links=[{path:'/timewheel',title:'时间轮',icon:CircleDashed},{path:'/todo',title:'待办',icon:ListTodo},{path:'/journal',title:'身体日志',icon:Heart},{path:'/settings',title:'设置',icon:SettingsIcon}];
+export default function Shell({user,settings,children}:{user:User;settings?:Settings;children:ReactNode}) {
+ const location=useLocation();const action=useAction();const [zone,setZone]=useState(deviceTimezone);const [dismissed,setDismissed]=useState('');
+ useEffect(()=>{const detect=()=>setZone(deviceTimezone());window.addEventListener('focus',detect);return()=>window.removeEventListener('focus',detect);},[]);
+ const mismatch=settings && settings.primary_timezone!==zone && dismissed!==zone+'|'+settings.primary_timezone;
+ const nav=links.map(l=><NavLink key={l.path} to={l.path}><l.icon size={20}/><span>{l.title}</span></NavLink>);
+ return <div className="app-shell"><aside className="sidebar"><NavLink to="/timewheel" className="brand"><CircleDashed size={27}/>Daywheel</NavLink><nav aria-label="主导航">{nav}</nav><div className="sidebar-footer"><span className="muted">{user.username}</span><button disabled={action.busy} onClick={()=>void action.run(async()=>{await api.logout();queryClient.setQueryData(['auth'],{initialized:true,user:null});queryClient.removeQueries({predicate:q=>q.queryKey[0]!=='auth'});},'')}><LogOut size={18}/>退出登录</button></div></aside><header className="mobile-header"><span className="brand">Daywheel</span><span>{links.find(l=>l.path===location.pathname)?.title}</span><button aria-label="退出登录" disabled={action.busy} onClick={()=>void action.run(async()=>{await api.logout();queryClient.setQueryData(['auth'],{initialized:true,user:null});queryClient.removeQueries({predicate:q=>q.queryKey[0]!=='auth'});},'')}><LogOut size={19}/></button></header><main id="main" className="main-content"><a className="skip-link" href="#page-content">跳至内容</a>{mismatch && <div className="timezone-banner"><p>设备时区为 <span className="font-mono-time">{zone}</span>，主时区为 <span className="font-mono-time">{settings.primary_timezone}</span>。提醒按主时区运行。</p><div><button disabled={action.busy} onClick={()=>void action.run(async()=>{const next=await api.patchSettings({primary_timezone:zone});queryClient.setQueryData(['settings'],next);})}>切换为设备时区</button><button onClick={()=>setDismissed(zone+'|'+settings.primary_timezone)}>暂不切换</button></div></div>}{action.feedback}<div id="page-content">{children}</div></main><nav className="bottom-nav" aria-label="手机主导航">{nav}</nav></div>;
+}
