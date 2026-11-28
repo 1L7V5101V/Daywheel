@@ -39,3 +39,27 @@ globalThis.fetch = async () => { throw new TypeError('network'); };
 await assert.rejects(http('/settings','PATCH',{}), /未保存.*连接中断/);
 await assert.rejects(http('/settings'), /无法连接服务器/);
 console.log('PASS: 16 endpoint contracts, TOTP response, 204, lockout, validation and network failures.');
+const { dateTime, timestampMilliseconds } = await import(moduleUrl(await readFile(new URL('../src/lib/theme.ts', import.meta.url), 'utf8')));
+const iso = '2026-11-28T06:03:35Z';
+const ms = Date.parse(iso);
+for (const value of [iso, ms / 1000, ms]) {
+ assert.equal(timestampMilliseconds(value), ms);
+ assert.equal(dateTime(value), new Date(ms).toLocaleString('zh-CN'));
+}
+assert.equal(dateTime(null), '从未使用');
+for (const value of ['', 'invalid', NaN, Infinity]) assert.equal(dateTime(value), '未知时间');
+assert.equal(timestampMilliseconds(0), 0);
+assert.ok(timestampMilliseconds('2000-01-01T00:00:00Z') < Date.now());
+assert.ok(timestampMilliseconds('2099-01-01T00:00:00Z') > Date.now());
+const { deviceDisplay } = await import(moduleUrl(await readFile(new URL('../src/lib/device.ts', import.meta.url), 'utf8')));
+const chrome = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36';
+assert.deepEqual(deviceDisplay(chrome, chrome), { title: 'Chrome · Windows', subtitle: undefined });
+assert.equal(deviceDisplay(chrome + ' Edg/131.0', chrome + ' Edg/131.0').title, 'Edge · Windows');
+assert.deepEqual(deviceDisplay('办公电脑', chrome), { title: '办公电脑', subtitle: 'Chrome · Windows' });
+assert.deepEqual(deviceDisplay('Chrome · Windows', chrome), { title: 'Chrome · Windows', subtitle: undefined });
+assert.deepEqual(deviceDisplay('unknown client', 'unknown client'), { title: 'unknown client', subtitle: undefined });
+assert.equal(deviceDisplay('', '').title, '浏览器设备');
+assert.equal(deviceDisplay('x'.repeat(100), 'unparsed').title.length, 60);
+assert.equal(deviceDisplay('', 'Mozilla/5.0 (Macintosh; Intel Mac OS X) AppleWebKit/605.1 Version/18 Safari/605.1').title, 'Safari · macOS');
+assert.equal(deviceDisplay('', 'Mozilla/5.0 (iPhone; CPU iPhone OS) AppleWebKit/605.1 CriOS/131 Mobile Safari/604.1').title, 'Chrome · iOS');
+console.log('PASS: ISO/local dates, numeric timestamps, invalid dates and concise device display.');
