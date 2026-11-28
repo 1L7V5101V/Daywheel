@@ -26,6 +26,8 @@ def test_pat_permissions_and_storage(logged_in, scope):
     headers = {"authorization": "Bearer " + token}
     # Authorization must take precedence even while a valid browser cookie exists.
     assert client.get(BASE + "/settings", headers=headers).status_code == 200
+    with immediate_transaction(client.app.state.engine) as db:
+        assert db.get(PersonalAccessToken, created["id"]).last_used_at is None
     assert client.patch(BASE + "/settings", headers=headers, json={"theme": "dark"}).status_code == (200 if scope == "write" else 403)
     for method, path, body in [
         ("GET", "/auth/sessions", None), ("DELETE", "/auth/sessions/missing", None),
@@ -37,7 +39,7 @@ def test_pat_permissions_and_storage(logged_in, scope):
     ]:
         assert client.request(method, BASE + path, headers=headers, json=body).status_code == 403
     with immediate_transaction(client.app.state.engine) as db:
-        assert db.get(PersonalAccessToken, created["id"]).last_used_at is not None
+        assert (db.get(PersonalAccessToken, created["id"]).last_used_at is not None) == (scope == "write")
         db.get(PersonalAccessToken, created["id"]).expires_at = 0
     assert client.get(BASE + "/settings", headers=headers).status_code == 401
     with immediate_transaction(client.app.state.engine) as db:

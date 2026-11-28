@@ -8,3 +8,5 @@ export interface Settings { user_id: string; primary_timezone: string; theme: Th
 export interface Session { id: string; device_name: string; user_agent: string; ip_address: string; remember_me: number; expires_at: ApiTimestamp; last_seen_at: ApiTimestamp; created_at: ApiTimestamp; is_current: boolean }
 export interface Token { id: string; name: string; scope: 'read' | 'write'; token_prefix: string; expires_at: ApiTimestamp | null; last_used_at: ApiTimestamp | null; revoked_at: ApiTimestamp | null; created_at: ApiTimestamp }
 export interface TokenInput { name: string; scope: 'read' | 'write'; expires_at: string | null }
+
+export type SettingsPatch = Partial<Pick<Settings, 'theme' | 'primary_timezone' | 'timewheel_reminder_interval_min' | 'dnd_start_hhmm' | 'dnd_end_hhmm' | 'journal_reminder_time_hhmm'>> & { timewheel_reminder_enabled?: boolean; dnd_enabled?: boolean; journal_reminder_enabled?: boolean };

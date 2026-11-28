@@ -1,9 +1,14 @@
+import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
 from alembic import command
 from alembic.config import Config
 from fastapi import FastAPI
 from app.config import Settings
+from app.ws.manager import ConnectionManager
+from app.scheduler.runner import run_scheduler
+from app.api.v1.ws import router as ws_router
+from app.api.v1.push import router as push_router
 from app.db.session import make_engine, immediate_transaction
 from app.api.v1.auth import router as auth_router
 from app.api.v1.settings import router as settings_router
@@ -22,6 +27,8 @@ def create_app(settings: Settings | None = None):
     async def lifespan(app):
         app.state.engine = make_engine(settings.db_path)
         app.state.challenges = {}
+        stop = asyncio.Event()
+        scheduler = None
         try:
             config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
             config.set_main_option("script_location", str(Path(__file__).resolve().parents[1] / "alembic"))
@@ -31,12 +38,20 @@ def create_app(settings: Settings | None = None):
                 with immediate_transaction(app.state.engine) as db:
                     if db.scalar(select(User.id).limit(1)) is None:
                         seed(db, settings.admin_username, hasher.hash(settings.admin_password), settings.primary_timezone, now_seconds())
+            if settings.scheduler_enabled:
+                scheduler = asyncio.create_task(run_scheduler(app.state.engine, app.state.ws_manager, settings.scheduler_interval_seconds, stop))
             yield
         finally:
+            stop.set()
+            if scheduler is not None:
+                await scheduler
             app.state.engine.dispose()
             app.state.challenges.clear()
     app = FastAPI(title="Daywheel", lifespan=lifespan)
     app.state.settings = settings
+    app.state.ws_manager = ConnectionManager(settings)
+    app.include_router(ws_router, prefix="/api/v1")
+    app.include_router(push_router, prefix="/api/v1")
     app.include_router(auth_router, prefix="/api/v1")
     app.include_router(settings_router, prefix="/api/v1")
     app.include_router(timewheel_router, prefix="/api/v1")

@@ -1,0 +1,52 @@
+export interface Reminder {
+ type: 'notification.reminder'; reminder_type: string; title: string; body: string; target_path: string; timestamp: string;
+}
+type Cache = { invalidateQueries: (filters: { queryKey: readonly string[]; refetchType?: 'active' }) => unknown };
+const modules: Record<string, string> = { timewheel: 'timewheel', todo: 'todos', journal: 'journal', settings: 'settings' };
+export function websocketUrl(location: Pick<Location, 'protocol' | 'host'>): string {
+ return `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/api/v1/ws`;
+}
+export function reconnectDelay(attempt: number): number { return Math.min(30_000, 1000 * 2 ** Math.min(Math.max(0, attempt), 5)); }
+export function reminderPath(path: string): string { return path.startsWith('/') && !path.startsWith('//') && !path.includes('\\') ? path : '/timewheel'; }
+export function handleRealtimeMessage(raw: string, cache: Cache, onReminder: (reminder: Reminder) => void): boolean {
+ let event; try { event = JSON.parse(raw); } catch { return false; }
+ if (!event || typeof event !== 'object') return false;
+ if (event.type === 'pong') return true;
+ if (event.type === 'sync.changed' && typeof event.module === 'string' && Object.hasOwn(modules, event.module)) {
+  void cache.invalidateQueries({ queryKey: [modules[event.module]] });
+ }
+ if (event.type === 'notification.reminder' && ['reminder_type','title','body','target_path','timestamp'].every(key => typeof event[key] === 'string')) onReminder(event as Reminder);
+ return false;
+}
+export function connectRealtime(cache: Cache, onReminder: (reminder: Reminder) => void, onUnauthorized: () => void): () => void {
+ let socket: WebSocket | undefined;
+ let stopped = false, attempt = 0, opened = false, awaitingPong = false;
+ let retry: ReturnType<typeof setTimeout> | undefined;
+ let heartbeat: ReturnType<typeof setInterval> | undefined;
+ const schedule = () => { if (!stopped) retry = setTimeout(connect, reconnectDelay(attempt++)); };
+ const connect = () => {
+  if (stopped) return;
+  try { socket = new WebSocket(websocketUrl(window.location)); } catch { schedule(); return; }
+  const current = socket;
+  current.onopen = () => {
+   if (stopped) return;
+   attempt = 0; awaitingPong = false;
+   if (opened) Object.values(modules).forEach(key => void cache.invalidateQueries({ queryKey: [key], refetchType: 'active' }));
+   opened = true;
+   heartbeat = setInterval(() => {
+    if (awaitingPong) { current.close(); return; }
+    awaitingPong = true; current.send(JSON.stringify({ type: 'ping' }));
+   }, 30_000);
+  };
+  current.onmessage = message => { if (!stopped && handleRealtimeMessage(message.data, cache, onReminder)) awaitingPong = false; };
+  current.onerror = () => current.close();
+  current.onclose = event => {
+   clearInterval(heartbeat);
+   if (stopped) return;
+   if (event.code === 4401) { stopped = true; onUnauthorized(); return; }
+   schedule();
+  };
+ };
+ connect();
+ return () => { stopped = true; clearTimeout(retry); clearInterval(heartbeat); if (socket) { socket.onopen = socket.onmessage = socket.onclose = socket.onerror = null; socket.close(); } };
+}

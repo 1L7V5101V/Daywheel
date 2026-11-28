@@ -1,5 +1,5 @@
 import { http } from './client';
-import type { AuthStatus, User, LoginResult, Settings, Session, Token, TokenInput } from './types';
+import type { AuthStatus, User, LoginResult, Settings, Session, Token, TokenInput, SettingsPatch } from './types';
 export const api = {
  status: () => http<AuthStatus>('/auth/status'),
  setup: (body: { username: string; password: string; primary_timezone: string }) => http<User>('/auth/setup','POST',body),
@@ -16,5 +16,5 @@ export const api = {
  createToken: (body: TokenInput) => http<Token & { token: string }>('/tokens','POST',body),
  revokeToken: (id: string) => http<void>('/tokens/'+encodeURIComponent(id),'DELETE'),
  settings: () => http<Settings>('/settings'),
- patchSettings: (body: Partial<Pick<Settings,'theme' | 'primary_timezone'>>) => http<Settings>('/settings','PATCH',body),
+ patchSettings: (body: SettingsPatch) => http<Settings>('/settings','PATCH',body),
 };

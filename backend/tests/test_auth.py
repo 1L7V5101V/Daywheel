@@ -57,6 +57,9 @@ def test_login_cookie_logout(account, remember):
         row.last_seen_at = 1
     assert account.get(BASE + "/settings").status_code == 200
     with immediate_transaction(account.app.state.engine) as db:
+        assert db.scalar(select(Session)).last_seen_at == 1
+    assert account.patch(BASE + "/settings", json={"theme": "dark"}).status_code == 200
+    with immediate_transaction(account.app.state.engine) as db:
         assert db.scalar(select(Session)).last_seen_at > 1
     assert account.post(BASE + "/auth/logout").status_code == 204
     assert account.get(BASE + "/settings").status_code == 401
