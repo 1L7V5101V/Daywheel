@@ -4,9 +4,9 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
-from app.api.deps import browser_session, database
+from app.api.deps import authenticate, browser_session, database
 from app.api.serialization import timestamp
-from app.db.session import immediate_transaction
+from app.db.session import read_session
 from app.schemas.calendar import (GoogleAuthUrlRequest, GoogleAuthUrlResponse, GoogleDisconnectRequest,
                                   GoogleStatusResponse, GoogleSyncResponse)
 from app.services import google_calendar_service as service
@@ -39,14 +39,19 @@ def auth_url(request: Request, body: GoogleAuthUrlRequest | None = None,
         tz or primary_timezone(db, identity.user.id))
 
 
+def detached_browser_session(request: Request):
+    # Authentication must close its read session before Google HTTP calls begin.
+    with read_session(request.app.state.engine) as db:
+        return authenticate(request, db, browser_only=True)
+
+
 @router.get('/callback', response_model=GoogleStatusResponse)
 def callback(request: Request, code: str, state: str, format: Literal['redirect', 'json'] = 'redirect',
-             identity=Depends(browser_session)):
-    # GET dependencies are read-only. The callback owns and commits its write transaction explicitly.
+             identity=Depends(detached_browser_session)):
     try:
-        with immediate_transaction(request.app.state.engine) as db:
-            result = service.complete_oauth_callback(db, identity.user.id, request.app.state.settings,
-                request.app.state.google_oauth_states, request.app.state.google_client, code, state)
+        result = service.connect_google_account(request.app.state.engine, identity.user.id,
+            request.app.state.settings, request.app.state.google_oauth_states,
+            request.app.state.google_client, code, state)
     except (HTTPException, service.GoogleApiError) as exc:
         if format == 'redirect':
             return RedirectResponse('/settings?google_calendar=error', status_code=302)
@@ -60,10 +65,10 @@ def callback(request: Request, code: str, state: str, format: Literal['redirect'
 
 
 @router.post('/sync', response_model=GoogleSyncResponse)
-def sync(request: Request, identity=Depends(browser_session), db=Depends(database)):
-    result = service.sync_user_calendars(db, identity.user.id, request.app.state.settings,
-                                         request.app.state.google_client)
-    queue_broadcast(db, request, identity.user.id, 'google.synced')
+def sync(request: Request, identity=Depends(detached_browser_session)):
+    result = service.sync_google_calendars(request.app.state.engine, identity.user.id,
+        request.app.state.settings, request.app.state.google_client)
+    broadcast(request, identity.user.id, 'google.synced')
     return result
 
 

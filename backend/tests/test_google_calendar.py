@@ -1,6 +1,8 @@
 import asyncio
 import io
 import json
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 from datetime import datetime, timezone
 from unittest.mock import Mock
 from urllib.error import HTTPError, URLError
@@ -241,8 +243,9 @@ def test_device_boundary_overlap_and_all_day_conversion(google):
 @pytest.mark.parametrize('operation', ['disconnect', 'deselect'])
 def test_retention_exact_boundaries_pending_and_reselection(google, operation):
     client, fake = google
-    fake.items = [timed('started', NOW, NOW + 3600), timed('past', NOW - 3600, NOW - 1),
-        timed('future', NOW + 1, NOW + 3601), all_day('today'),
+    fake.items = [timed('started', NOW, NOW + 3600, reminders={'overrides': [{'method': 'popup', 'minutes': 0}]}), timed('past', NOW - 3600, NOW - 1),
+        timed('future', NOW + 1, NOW + 3601),
+        all_day('today', reminders={'overrides': [{'method': 'popup', 'minutes': 0}]}),
         all_day('tomorrow', '2027-01-06', '2027-01-07')]
     primary = connect(google).json()['calendars'][0]
     row = next(r for r in events(client) if r.external_event_id == 'started')
@@ -261,6 +264,25 @@ def test_retention_exact_boundaries_pending_and_reselection(google, operation):
     with read_session(client.app.state.engine) as db:
         assert db.get(CalendarReminder, pending_id).status == 'cancelled'
         assert db.get(GoogleSyncState, primary['id']).sync_token is None
+    retained = {r.id for r in events(client)}
+    response = client.get('/api/v1/calendar/events', params={
+        'from': service.timestamp(MIDNIGHT), 'to': service.timestamp(MIDNIGHT + 2 * 86400),
+        'tz': 'UTC', 'calendar_id': primary['id']})
+    assert response.status_code == 200, response.text
+    assert {r['event_id'] for r in response.json()['occurrences']} == retained
+    response = client.get('/api/v1/calendar/comparison', params={
+        'from_date': '2027-01-05', 'to_date': '2027-01-06', 'tz': 'UTC', 'calendar_id': primary['id']})
+    assert response.status_code == 200, response.text
+    assert {r['event_id'] for day in response.json()['days']
+        for r in day['timed_items'] + day['all_day_events']} == retained
+    exported = client.get('/api/v1/data/export/ics').text
+    assert exported.count('BEGIN:VEVENT') == 3
+    assert all('UID:' + event_id + '@daywheel' in exported for event_id in retained)
+    manager = Mock(settings=client.app.state.settings)
+    evaluate_and_dispatch(client.app.state.engine, manager, NOW + 1, Mock())
+    manager.broadcast_from_thread.assert_not_called()
+    with read_session(client.app.state.engine) as db:
+        assert db.scalars(select(CalendarReminder).where(CalendarReminder.status == 'pending')).all() == []
     original = {r.external_event_id: r.id for r in events(client)}
     fake.items[1]['summary'] = 'Changed title'
     if operation == 'disconnect':
@@ -547,3 +569,187 @@ def test_stdlib_client_rejects_malformed_response(monkeypatch):
         monkeypatch.setattr(service.request, 'urlopen', lambda *args, **kwargs: io.BytesIO(payload))
         with pytest.raises(service.GoogleApiError):
             service.GoogleCalendarClient().list_events('token', 'calendar')
+
+
+@pytest.mark.parametrize('entrypoint', ['manual', 'scheduled', 'callback'])
+def test_google_http_does_not_block_todo_writes(google, entrypoint):
+    client, fake = google
+    assert connect(google).status_code == 200
+    blocked, release = Event(), Event()
+    original = fake.list_events
+    def list_events(*args, **kwargs):
+        blocked.set()
+        assert release.wait(timeout=10), 'test did not release Google HTTP request'
+        return original(*args, **kwargs)
+    fake.list_events = list_events
+    def synchronize():
+        if entrypoint == 'callback':
+            return connect(google)
+        if entrypoint == 'scheduled':
+            return service.sync_due_google_calendars(client.app.state.engine, Mock(),
+                client.app.state.settings, fake, NOW + 300)
+        return client.post(BASE + '/sync')
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        syncing = pool.submit(synchronize)
+        try:
+            assert blocked.wait(timeout=5)
+            writing = pool.submit(client.post, '/api/v1/todos', json={'title': 'Write during Google HTTP'})
+            response = writing.result(timeout=2)
+            assert response.status_code == 201, response.text
+            assert not syncing.done(), 'Google request should remain blocked while the todo commits'
+        finally:
+            release.set()
+        result = syncing.result(timeout=5)
+    if entrypoint != 'scheduled':
+        assert result.status_code == 200, result.text
+
+
+@pytest.mark.parametrize('entrypoint', ['manual', 'scheduled', 'callback'])
+def test_all_google_http_runs_after_read_sessions_close(google, entrypoint):
+    client, fake = google
+    assert connect(google).status_code == 200
+    engine = client.app.state.engine
+    with immediate_transaction(engine) as db:
+        db.scalar(select(GoogleAccount)).token_expires_at = NOW
+    checked_out = set()
+    calls = []
+    def checkout(connection, record, proxy):
+        checked_out.add(id(connection))
+    def checkin(connection, record):
+        checked_out.discard(id(connection))
+    for name in ('exchange_code', 'list_calendars', 'refresh_access_token', 'list_events'):
+        original = getattr(fake, name)
+        def checked(*args, _name=name, _original=original, **kwargs):
+            assert not checked_out, f'{_name} ran with an open SQLite connection'
+            calls.append(_name)
+            return _original(*args, **kwargs)
+        setattr(fake, name, checked)
+    sql_event.listen(engine, 'checkout', checkout)
+    sql_event.listen(engine, 'checkin', checkin)
+    try:
+        if entrypoint == 'callback':
+            assert connect(google).status_code == 200
+            assert 'exchange_code' in calls
+        elif entrypoint == 'scheduled':
+            service.sync_due_google_calendars(engine, Mock(), client.app.state.settings, fake, NOW + 300)
+        else:
+            assert sync(client)['synced_calendars'] == 1
+        assert 'list_calendars' in calls and 'list_events' in calls
+        if entrypoint != 'callback':
+            assert 'refresh_access_token' in calls
+    finally:
+        sql_event.remove(engine, 'checkout', checkout)
+        sql_event.remove(engine, 'checkin', checkin)
+
+
+@pytest.mark.parametrize('change', ['disconnect', 'deselect', 'sync_state'])
+def test_sync_discards_google_results_after_concurrent_state_change(google, change):
+    client, fake = google
+    primary = connect(google).json()['calendars'][0]
+    fake.items = [timed(summary='Stale network result')]
+    original = fake.list_events
+    def changing(*args, **kwargs):
+        with immediate_transaction(client.app.state.engine) as db:
+            if change == 'disconnect':
+                service.disconnect_google_account(db, user_id(client), now_utc=NOW + 1)
+            elif change == 'deselect':
+                service.apply_google_calendar_selection(db, user_id(client),
+                    db.get(Calendar, primary['id']), False, now_utc=NOW + 1)
+            else:
+                db.get(GoogleSyncState, primary['id']).sync_token = 'newer-token'
+        return original(*args, **kwargs)
+    fake.list_events = changing
+    assert sync(client)['synced_calendars'] == 0
+    assert all(r.title != 'Stale network result' for r in events(client))
+    if change == 'sync_state':
+        with read_session(client.app.state.engine) as db:
+            assert db.get(GoogleSyncState, primary['id']).sync_token == 'newer-token'
+
+
+def test_google_shortened_meeting_skips_snooze_after_new_end(google, monkeypatch):
+    client, fake = google
+    fake.items = [timed(end=NOW + 4 * 3600)]  # 14:00 to 16:00
+    assert connect(google).status_code == 200
+    manager = Mock(settings=client.app.state.settings)
+    evaluate_and_dispatch(client.app.state.engine, manager, NOW + 5400, Mock())
+    first = manager.broadcast_from_thread.call_args.args[1]
+    monkeypatch.setattr('app.services.calendar_reminder_service.now_seconds', lambda: NOW + 5400)
+    response = client.post('/api/v1/calendar/reminders/' + first['reminder_id'] + '/snooze',
+        json={'snooze_until': service.timestamp(NOW + 3 * 3600)})
+    assert response.status_code == 201, response.text
+    snoozed = response.json()
+    fake.items = [timed(end=NOW + 9000)]  # 14:30
+    assert sync(client)['synced_calendars'] == 1
+    with read_session(client.app.state.engine) as db:
+        assert db.get(CalendarReminder, snoozed['id']).occurrence_end_at == NOW + 9000
+    evaluate_and_dispatch(client.app.state.engine, manager, NOW + 3 * 3600, Mock())
+    assert manager.broadcast_from_thread.call_count == 1
+    with read_session(client.app.state.engine) as db:
+        assert db.get(CalendarReminder, snoozed['id']).status == 'skipped'
+
+
+@pytest.mark.parametrize('timezone_source', ['calendar_list', 'event_list'])
+def test_import_all_day_reminders_use_google_calendar_timezone(google, timezone_source):
+    client, fake = google
+    fake.items = [all_day()]
+    if timezone_source == 'calendar_list':
+        fake.calendars[0]['timeZone'] = 'America/New_York'
+    else:
+        original = fake.list_events
+        def in_new_york(*args, **kwargs):
+            return dict(**original(*args, **kwargs), timeZone='America/New_York')
+        fake.list_events = in_new_york
+    assert connect(google, 'Asia/Hong_Kong').status_code == 200
+    row, = events(client)
+    assert row.event_timezone == 'America/New_York'
+    assert json.loads(row.reminders_json) == [dict(days_before=1, time_hhmm='18:00', timezone='America/New_York')]
+
+
+def test_google_all_day_shortened_end_updates_pending_reminders(google):
+    client, fake = google
+    fake.calendars[0]['timeZone'] = 'America/New_York'
+    fake.items = [all_day(end='2027-01-08')]
+    assert connect(google, 'Asia/Hong_Kong').status_code == 200
+    row, = events(client)
+    reminder_id = add_pending(client, row)
+    fake.items = [all_day(end='2027-01-06')]
+    assert sync(client)['synced_calendars'] == 1
+    expected_end = service.parse_instant('2027-01-06T00:00:00-05:00')
+    with read_session(client.app.state.engine) as db:
+        reminder = db.get(CalendarReminder, reminder_id)
+        assert reminder.status == 'pending'
+        assert reminder.occurrence_end_at == expected_end
+
+
+
+def test_oauth_does_not_overwrite_disconnect_during_http(google):
+    client, fake = google
+    assert connect(google).status_code == 200
+    original = fake.exchange_code
+    def disconnect_during_exchange(*args):
+        with immediate_transaction(client.app.state.engine) as db:
+            service.disconnect_google_account(db, user_id(client), now_utc=NOW + 1)
+        return original(*args)
+    fake.exchange_code = disconnect_during_exchange
+    response = connect(google)
+    assert response.status_code == 409, response.text
+    assert not client.get(BASE + '/status').json()['connected']
+    assert client.app.state.google_oauth_states == {}
+
+
+def test_google_broadcasts_after_commit(google):
+    client, fake = google
+    observed = []
+    def broadcast(user, payload):
+        with read_session(client.app.state.engine) as db:
+            account = db.scalar(select(GoogleAccount))
+            state = db.scalar(select(GoogleSyncState).where(GoogleSyncState.sync_token.is_not(None)))
+            assert account.disconnected_at is None
+            assert state.sync_token == 'next-token'
+            assert db.scalar(select(CalendarEvent.title)) == fake.items[0]['summary']
+        observed.append(payload['reason'])
+    client.app.state.ws_manager.broadcast_from_thread.side_effect = broadcast
+    assert connect(google).status_code == 200
+    fake.items[0]['summary'] = 'Committed sync'
+    assert sync(client)['synced_calendars'] == 1
+    assert observed == ['google.connected', 'google.synced']

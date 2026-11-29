@@ -54,7 +54,7 @@ function defaultReminders(allDay: boolean, timezone: string): ReminderSpec[] {
 
 export default function EventModal({ item, scope, prefill, sources, busy, failure, onClose, onSave, onDelete }: {
  item?: CalendarOccurrence; scope?: EventScope; prefill: EventPrefill; sources: CalendarSource[]; busy: boolean; failure: string;
- onClose: () => void; onSave: (patch: CalendarEventCreateInput, recurrenceModified: boolean) => void; onDelete: (item: CalendarOccurrence) => void;
+ onClose: () => void; onSave: (patch: CalendarEventCreateInput, recurrenceModified: boolean, recurrenceEndModified: boolean) => void; onDelete: (item: CalendarOccurrence) => void;
 }) {
  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
  const initial = item ?? prefill, [allDay, setAllDay] = useState(initial.is_all_day ?? false);
@@ -68,7 +68,7 @@ export default function EventModal({ item, scope, prefill, sources, busy, failur
  const [interval, setInterval] = useState(item?.recurrence?.interval ?? 1);
  const [endType, setEndType] = useState<RecurrenceRule['end_type']>(item?.recurrence?.end_type ?? 'never');
  const [until, setUntil] = useState(item?.recurrence?.until_date ?? ''), [count, setCount] = useState(item?.recurrence?.count ?? 10);
- const [recurrenceModified, setRecurrenceModified] = useState(false), [validation, setValidation] = useState('');
+ const [recurrenceModified, setRecurrenceModified] = useState(false), [recurrenceEndModified, setRecurrenceEndModified] = useState(false), [validation, setValidation] = useState('');
  const [reminderMode, setReminderMode] = useState<'default' | 'custom' | 'off'>(item ? item.reminders.length ? 'custom' : 'off' : 'default');
  const [reminders, setReminders] = useState<ReminderSpec[]>(item?.reminders ?? defaultReminders(allDay, tz));
  const writable = sources.filter(source => source.source_type === 'local' && !source.read_only);
@@ -92,7 +92,7 @@ export default function EventModal({ item, scope, prefill, sources, busy, failur
    reminders: reminderMode === 'off' ? [] : reminderMode === 'default' ? defaultReminders(allDay, tz) : reminders,
    ...(!item ? { calendar_id: text('calendar'), event_timezone: tz } : {}),
   };
-  onSave(patch, recurrenceModified);
+  onSave(patch, recurrenceModified, recurrenceEndModified);
  }
  function changeReminder(index: number, reminder: ReminderSpec) { setReminders(current => current.map((value, i) => i === index ? reminder : value)); }
  return <CalendarDialog title={item ? `编辑日程${scope === 'single' ? ' · 仅此次' : scope ? ' · 此次及以后' : ''}` : '新建日程'} onClose={onClose} busy={busy}>
@@ -115,8 +115,9 @@ export default function EventModal({ item, scope, prefill, sources, busy, failur
     <button type="button" aria-label={`移除第 ${index + 1} 条提醒`} onClick={() => setReminders(current => current.filter((_, i) => i !== index))}>移除</button>
    </div>)}<button type="button" onClick={() => setReminders(current => [...current, ...defaultReminders(allDay, tz)])}>添加提醒</button></div>}
    {scope !== 'single' && <fieldset className="calendar-fields" onChange={() => setRecurrenceModified(true)}><label>重复<select value={freq} onChange={event => setFreq(event.target.value as typeof freq)}><option value="">不重复</option>{Object.entries({ daily: '每天', weekly: '每周', monthly: '每月', yearly: '每年' }).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-    {freq && <><label>间隔<input type="number" min="1" step="1" required value={interval} onChange={event => setInterval(Number(event.target.value))}/></label><label>结束条件<select value={endType} onChange={event => setEndType(event.target.value as typeof endType)}><option value="never">永不结束</option><option value="until">截至日期</option><option value="count">重复次数</option></select></label>
-     {endType === 'until' && <label>截至日期<input type="date" min={start.slice(0, 10)} required value={until} onChange={event => setUntil(event.target.value)}/></label>}{endType === 'count' && <label>次数<input type="number" min="1" step="1" required value={count} onChange={event => setCount(Number(event.target.value))}/></label>}</>}
+    {freq && <><label>间隔<input type="number" min="1" step="1" required value={interval} onChange={event => setInterval(Number(event.target.value))}/></label><label>结束条件<select value={endType} onChange={event => { setEndType(event.target.value as typeof endType); setRecurrenceEndModified(true); }}><option value="never">永不结束</option><option value="until">截至日期</option><option value="count">重复次数</option></select></label>
+     {endType === 'until' && <label>截至日期<input type="date" min={start.slice(0, 10)} required value={until} onChange={event => { setUntil(event.target.value); setRecurrenceEndModified(true); }}/></label>}{endType === 'count' && <label>次数<input type="number" min="1" step="1" required value={count} onChange={event => { setCount(Number(event.target.value)); setRecurrenceEndModified(true); }}/></label>}
+     {scope === 'this_and_following' && !recurrenceEndModified && <p className="muted">未修改结束条件时，自动沿用原系列剩余次数或截止日期。</p>}</>}
    </fieldset>}
    <label>地点（选填）<input name="location" defaultValue={item?.location ?? ''}/></label><label>描述（选填）<textarea name="description" rows={3} defaultValue={item?.description ?? ''}/></label>
    <div className="actions"><button type="submit" className="primary" disabled={locked || (!item && !writable.length)}>{busy ? '保存中…' : '保存日程'}</button><button type="button" disabled={busy} onClick={onClose}>取消</button>{item && <button type="button" className="danger" onClick={() => onDelete(item)}>删除日程</button>}</div>

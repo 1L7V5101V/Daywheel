@@ -103,7 +103,9 @@ def notification(db, user_id, event, occurrence_date, start, end, trigger, now, 
     zone = ZoneInfo(primary_timezone(db, user_id))
     label = datetime.fromtimestamp(start, zone).strftime('%Y-%m-%d %H:%M')
     label += '–' + datetime.fromtimestamp(end, zone).strftime('%Y-%m-%d %H:%M') + f' ({zone.key})'
-    if now < start:
+    if event.is_all_day and now >= start:
+        body = f'全天日程（{occurrence_date}）'
+    elif now < start:
         body = f'{max(1, (start - now + 59) // 60)} 分钟后开始 · {label}'
     elif trigger == start and not snoozed:
         body = f'现在开始 · {label}'
@@ -122,7 +124,9 @@ def base_reminder(db, user_id, event_id, occurrence_date, start, trigger):
         CalendarReminder.snoozed_from_id.is_(None)).limit(1))
 
 
-def eligible(trigger, start, end, now):
+def eligible(trigger, start, end, now, is_all_day=False):
+    if is_all_day:
+        return trigger <= now and trigger < end and now < (start if trigger < start else end)
     return trigger <= now and ((trigger < start and now < start)
         or (trigger == start and now < min(end, start + 120)))
 
@@ -159,26 +163,34 @@ def collect_due_calendar_reminders(db, now):
         occurrences = list_events(db, user_id, range_start,
             current + timedelta(days=lookahead + 2), tz, include_unselected=False)['occurrences']
         seen = set()
+        groups = {}
         for occurrence in occurrences:
+            if not db.get(Calendar, occurrence['calendar_id']).is_selected:
+                continue
             for trigger, start, end in compute_reminder_triggers(occurrence, tz):
                 key = (occurrence['event_id'], occurrence['occurrence_date'], start, trigger)
-                if not eligible(trigger, start, end, now) or key in seen:
+                if not eligible(trigger, start, end, now, occurrence['is_all_day']) or key in seen:
                     continue
                 seen.add(key)
                 if base_reminder(db, user_id, *key) is not None:
                     continue
-                event = db.get(CalendarEvent, occurrence['event_id'])
-                actions.append(('create_and_send', user_id, *key[:2], start, end, trigger,
-                    notification(db, user_id, event, occurrence['occurrence_date'], start, end, trigger, now)))
+                # Keep one group per occurrence, including every due base trigger.
+                groups.setdefault(key[:3], []).append((trigger, end))
+        for (event_id, slot, start), triggers in groups.items():
+            latest = max(trigger for trigger, _ in triggers)
+            for trigger, end in sorted(triggers):
+                kind = 'create_and_send' if trigger == latest else 'create_skipped'
+                actions.append((kind, user_id, event_id, slot, start, end, trigger, None))
     return actions
 
 
 def commit_calendar_reminder_actions(db, actions, now):
     from app.services.calendar_service import list_events, primary_timezone
     pending = []
+    winners = {}
     for action in actions:
         kind = action[0]
-        if kind != 'create_and_send':
+        if kind not in ('create_and_send', 'create_skipped'):
             row = db.get(CalendarReminder, action[1])
             if row is None or row.status != 'pending':
                 continue
@@ -201,23 +213,34 @@ def commit_calendar_reminder_actions(db, actions, now):
             if base_reminder(db, user_id, event_id, slot, start, trigger) is not None:
                 continue
             event = active_event(db, user_id, event_id, slot)
-            if event is None or not eligible(trigger, start, end, now):
+            if event is None or not eligible(trigger, start, end, now, event.is_all_day):
                 continue
             # An edit may have committed between collection and this transaction.
             tz = primary_timezone(db, user_id)
             current = datetime.fromtimestamp(start, timezone.utc)
             occurrences = list_events(db, user_id, current - timedelta(days=2),
                 current + timedelta(days=2), tz, calendar_id=event.calendar_id)['occurrences']
-            valid = any(o['event_id'] == event_id and o['occurrence_date'] == slot
-                and (trigger, start, end) in compute_reminder_triggers(o, tz) for o in occurrences)
-            if not valid:
+            due = {(t, s, e) for o in occurrences
+                if o['event_id'] == event_id and o['occurrence_date'] == slot
+                for t, s, e in compute_reminder_triggers(o, tz)
+                if s == start and eligible(t, s, e, now, o['is_all_day'])}
+            if (trigger, start, end) not in due:
                 continue
+            # Recompute the winner under the lock, even if collection raced an edit.
+            key = (user_id, event_id, slot, start)
+            if key not in winners:
+                winners[key] = max(t for t, _, _ in due
+                    if base_reminder(db, user_id, event_id, slot, start, t) is None)
+            send = trigger == winners[key]
             row = CalendarReminder(id=new_id(), user_id=user_id, event_id=event_id,
                 occurrence_date=slot, occurrence_start_at=start, occurrence_end_at=end,
-                trigger_at=trigger, snoozed_from_id=None, status='sent', sent_at=now,
+                trigger_at=trigger, snoozed_from_id=None, status='sent' if send else 'skipped',
+                sent_at=now if send else None,
                 created_at=now, updated_at=now)
             db.add(row)
             db.flush()
+            if not send:
+                continue
             payload = notification(db, user_id, event, slot, start, end, trigger, now, row.id)
         subscriptions = [(r.id, {'endpoint': r.endpoint, 'keys': {'p256dh': r.p256dh, 'auth': r.auth}})
             for r in db.scalars(select(PushSubscription).where(PushSubscription.user_id == row.user_id))]

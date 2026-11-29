@@ -305,7 +305,8 @@ def test_google_guard_clipping(logged_in):
         response=logged_in.request(method,path,json=body)
         assert response.status_code==403 and response.json()['detail']['code']=='CALENDAR_READ_ONLY'
     assert logged_in.patch(BASE+'/calendars/google',json={'is_selected':False}).status_code==200
-    assert query(logged_in)==[] and len(query(logged_in,include_unselected=True))==1
+    # Started Google history remains visible even while its calendar is unselected.
+    assert len(query(logged_in)) == len(query(logged_in, include_unselected=True)) == 1
 
 
 @pytest.mark.parametrize('scope',['read','write'])
@@ -348,3 +349,36 @@ def test_isolation(logged_in):
 def test_authentication(client):
     assert client.get(BASE+'/calendars').status_code==401
     assert client.post(BASE+'/events',json=TIMED).status_code==401
+
+
+@pytest.mark.parametrize('via_override', [False, True])
+def test_following_edit_replaces_split_slot_override(logged_in, via_override):
+    master = series(logged_in, count=5)
+    second = edit(logged_in, master, '2026-01-12', title='Single second',
+        start_at='2026-01-12T15:00:00Z', end_at='2026-01-12T16:00:00Z')
+    fourth = edit(logged_in, master, '2026-01-26', title='Independent fourth')
+    new = edit(logged_in, second if via_override else master, '2026-01-12',
+        'this_and_following', title='Following', start_at='2026-01-12T12:00:00Z',
+        end_at='2026-01-12T13:00:00Z')
+    occurrences = query(logged_in)
+    assert [r['title'] for r in occurrences] == ['Meeting', 'Following', 'Following', 'Independent fourth', 'Following']
+    assert [r['start_at'][11:16] for r in occurrences] == ['10:00', '12:00', '12:00', '10:00', '12:00']
+    assert [r['end_at'][11:16] for r in occurrences] == ['11:00', '13:00', '13:00', '11:00', '13:00']
+    stored = {r['id']: r for r in raw_rows(logged_in)}
+    assert stored[second['id']]['deleted_at'] is not None
+    assert stored[fourth['id']]['recurring_master_id'] == new['id']
+
+
+@pytest.mark.parametrize('end_rule', [dict(end_type='count', count=5),
+    dict(end_type='until', until_date='2026-02-02')])
+@pytest.mark.parametrize('rule', [dict(freq='daily'), dict(freq='weekly', interval=2)])
+def test_following_frequency_edit_preserves_original_end(logged_in, end_rule, rule):
+    master = create(logged_in, recurrence=dict(freq='weekly', **end_rule))
+    new = edit(logged_in, master, '2026-01-12', 'this_and_following', recurrence=rule)
+    assert new['recurrence']['end_type'] == end_rule['end_type']
+    if end_rule['end_type'] == 'count':
+        assert new['recurrence']['count'] == 4
+        assert len([r for r in query(logged_in, end='2026-04-01T00:00:00Z') if r['master_id'] == new['id']]) == 4
+    else:
+        assert new['recurrence']['until_date'] == '2026-02-02'
+        assert all(r['occurrence_date'] <= '2026-02-02' for r in query(logged_in))

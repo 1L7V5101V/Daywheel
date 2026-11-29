@@ -111,11 +111,14 @@ check('IANA timezone rescheduling resolves DST gaps/folds and midnight independe
 check('Update payload contracts preserve remaining recurrence count and never mutate a patch', () => {
  const recurrence = {freq:'weekly',interval:1,end_type:'count',count:10}, patch = {title:'改期',recurrence};
  assert.equal(buildUpdatePayload({item,patch,scope:'single'}),patch);
- const recurring = {...item,is_recurring:true};
+ const recurring = {...item,is_recurring:true,recurrence:{freq:'daily',interval:1,end_type:'count',count:10}};
  assert.deepEqual(buildUpdatePayload({item:recurring,scope:'single',patch}),{title:'改期',scope:'single',occurrence_date:item.occurrence_date});
  assert.deepEqual(buildUpdatePayload({item:recurring,scope:'single',patch:{recurrence:null},recurrenceModified:true}),{scope:'single',occurrence_date:item.occurrence_date});
  assert.deepEqual(buildUpdatePayload({item:recurring,scope:'this_and_following',patch}),{title:'改期',scope:'this_and_following',occurrence_date:item.occurrence_date});
  assert.deepEqual(buildUpdatePayload({item:recurring,scope:'this_and_following',patch,recurrenceModified:true}),{...patch,scope:'this_and_following',occurrence_date:item.occurrence_date});
+ const freqOnly = {title:'改频',recurrence:{freq:'weekly',interval:2,end_type:'count',count:10}};
+ assert.deepEqual(buildUpdatePayload({item:recurring,scope:'this_and_following',patch:freqOnly,recurrenceModified:true,recurrenceEndModified:false}),{title:'改频',recurrence:{freq:'weekly',interval:2},scope:'this_and_following',occurrence_date:item.occurrence_date});
+ assert.deepEqual(freqOnly,{title:'改频',recurrence:{freq:'weekly',interval:2,end_type:'count',count:10}});
  assert.equal(buildUpdatePayload({item:recurring,scope:'this_and_following',patch:{recurrence:null},recurrenceModified:true}).recurrence,null);
  assert.deepEqual(patch,{title:'改期',recurrence});
 });
@@ -148,7 +151,7 @@ export function useState(initial) { const h=globalThis.calendarHooks,i=h.index++
 export function useEffect() {}
 `);
 const timeGridUrl = moduleUrl((await read('../src/features/calendar/TimeGridView.tsx')).replace("'react'",JSON.stringify(hooksUrl)).replace("'lucide-react'",JSON.stringify(import.meta.resolve('lucide-react'))).replace("'../../lib/calendar'",JSON.stringify(datesUrl)).replace("'../../lib/calendarEvents'",JSON.stringify(eventsUrl)).replace("'../../lib/calendarGrid'",JSON.stringify(gridUrl)).replace("'../../lib/timewheel'",JSON.stringify(timeUrl)).replace("'./CalendarEventChip'",JSON.stringify(chipUrl)));
-const {default:TimeGridView,HOUR_HEIGHT} = await import(timeGridUrl);
+const {default:TimeGridView,HOUR_HEIGHT,TOUCH_LONG_PRESS_MS} = await import(timeGridUrl);
 function gridHarness() {
  const created=[],opened=[],dropped=[],days=['2026-11-23','2026-11-24'];
  globalThis.calendarHooks={index:0,values:[]};
@@ -158,7 +161,7 @@ function gridHarness() {
  const columns=nodes.filter(node=>node.props?.['data-day']);
  const captures=new Set();
  grid.props.ref.current={querySelectorAll:()=>days.map((day,index)=>({dataset:{day},getBoundingClientRect:()=>({left:index*100,right:(index+1)*100,top:0})})),setPointerCapture:id=>captures.add(id),hasPointerCapture:id=>captures.has(id),releasePointerCapture:id=>captures.delete(id)};
- const pointer=(minute,day=0)=>({button:0,pointerId:1,clientX:day*100+50,clientY:minute/60*HOUR_HEIGHT,preventDefault(){},stopPropagation(){}});
+ const pointer=(minute,day=0,extra={})=>({button:0,pointerId:1,clientX:day*100+50,clientY:minute/60*HOUR_HEIGHT,preventDefault(){},stopPropagation(){},...extra});
  const bodies=nodes.filter(node=>node.props?.className==='calendar-event-body');
  return {created,opened,dropped,props,grid,columns,bodies,nodes,render,pointer,captures};
 }
@@ -198,5 +201,44 @@ check('Time-grid event contracts: resize preserves start and enforces minimum du
   resize.props.onPointerDown(h.pointer(120));h.grid.props.onPointerMove(h.pointer(30));h.grid.props.onPointerUp(h.pointer(30));assert.equal(h.dropped[1].patch.end_at,'2026-11-23T01:15:00Z');
   h.props.disabled=true;const nodes=h.render();nodes.find(node=>node.props?.className==='calendar-event-body').props.onPointerDown(h.pointer(75));h.grid.props.onPointerMove(h.pointer(135));h.grid.props.onPointerUp(h.pointer(135));assert.equal(h.dropped.length,2);
  } finally {delete globalThis.calendarHooks;if(previous===undefined)delete process.env.TZ;else process.env.TZ=previous;}
+});
+check('Time-grid touch contracts: scroll cancels cleanly, quick tap opens/creates and long-press arms drag',()=>{
+ const previous=process.env.TZ,origSetTimeout=globalThis.setTimeout,origClearTimeout=globalThis.clearTimeout;
+ process.env.TZ='UTC';
+ const timers=new Map(); let nextId=1;
+ globalThis.setTimeout=(fn,delay)=>{const id=nextId++;timers.set(id,{fn,delay});return id;};
+ globalThis.clearTimeout=id=>{timers.delete(id);};
+ try {
+  const h=gridHarness();
+  let prevented=0;
+  h.columns[0].props.onPointerDown(h.pointer(600,0,{pointerType:'touch',preventDefault(){prevented++;}}));
+  assert.equal(prevented,0); assert.equal(h.captures.size,0); assert.equal(timers.size,1);
+  assert.equal([...timers.values()][0].delay,TOUCH_LONG_PRESS_MS);
+  h.grid.props.onPointerMove(h.pointer(615,0,{pointerType:'touch'}));
+  assert.equal(timers.size,0);
+  h.grid.props.onPointerUp(h.pointer(615,0,{pointerType:'touch'}));
+  assert.equal(h.created.length,0); assert.equal(h.captures.size,0);
+  h.columns[0].props.onPointerDown(h.pointer(550,0,{pointerType:'touch'}));
+  h.grid.props.onPointerUp(h.pointer(550,0,{pointerType:'touch'}));
+  assert.equal(h.created.length,1); assert.equal(timers.size,0);
+  h.bodies[0].props.onPointerDown(h.pointer(75,0,{pointerType:'touch'}));
+  h.grid.props.onPointerUp(h.pointer(75,0,{pointerType:'touch'}));
+  h.bodies[0].props.onClick({detail:1,stopPropagation(){}});
+  assert.equal(h.opened.length,1);
+  h.bodies[0].props.onPointerDown(h.pointer(75,0,{pointerType:'touch'}));
+  const timer=[...timers.values()][0]; timer.fn();
+  assert.ok(h.captures.has(1));
+  assert.ok(h.render().some(node=>node.props?.className==='calendar-time-grid is-touch-dragging'));
+  h.grid.props.onPointerMove(h.pointer(135,1,{pointerType:'touch'}));
+  h.grid.props.onPointerUp(h.pointer(135,1,{pointerType:'touch'}));
+  assert.equal(h.dropped.length,1);
+  assert.deepEqual(h.dropped[0].patch,{start_at:'2026-11-24T02:00:00Z',end_at:'2026-11-24T03:00:00Z'});
+  assert.equal(h.captures.size,0);
+  assert.ok(h.render().some(node=>node.props?.className==='calendar-time-grid'));
+ } finally {
+  globalThis.setTimeout=origSetTimeout; globalThis.clearTimeout=origClearTimeout;
+  delete globalThis.calendarHooks;
+  if(previous===undefined)delete process.env.TZ;else process.env.TZ=previous;
+ }
 });
 console.log(`Calendar grid passed: ${checks} groups covering pure exports, DST, month and pointer interaction contracts.`);

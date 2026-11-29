@@ -262,12 +262,23 @@ def update_event(db, user_id, event_id, body):
     cancel_pending_reminders(db, user_id, event_ids=[master.id] + [r.id for r in exceptions],
                              from_occurrence_date=slot.isoformat())
     # Capture the original rule before truncating it.
-    old_count = master.recurrence_count if master.recurrence_end_type == 'count' else None
+    old_end_type = master.recurrence_end_type
+    old_until = master.recurrence_until_date
+    old_count = master.recurrence_count if old_end_type == 'count' else None
     validated = merged_body(master, changes, slot)
     if old_count is not None and not explicit_end and validated.recurrence is not None:
         validated.recurrence.end_type = 'count'
         validated.recurrence.count = old_count - ordinal + 1
         validated.recurrence.until_date = None
+    elif old_end_type == 'until' and not explicit_end and validated.recurrence is not None:
+        validated.recurrence.end_type = 'until'
+        validated.recurrence.until_date = old_until
+        validated.recurrence.count = None
+    for override in exceptions:
+        if override.original_occurrence_date == slot.isoformat():
+            override.deleted_at = now_seconds()
+            touch(override)
+    exceptions = [r for r in exceptions if r.original_occurrence_date > slot.isoformat()]
     if ordinal == 1:
         new_master = master
     else:
@@ -344,7 +355,7 @@ def list_events(db, user_id, from_dt, to_dt, tz, calendar_id=None, include_unsel
     start, end = from_dt.timestamp(), to_dt.timestamp()
     zone = ZoneInfo(tz)
     calendars = {r.id: r for r in db.scalars(select(Calendar).where(Calendar.user_id == user_id))
-                 if (include_unselected or r.is_selected) and (calendar_id is None or r.id == calendar_id)}
+                 if (include_unselected or r.is_selected or r.source_type == 'google') and (calendar_id is None or r.id == calendar_id)}
     rows = list(db.scalars(select(CalendarEvent).where(CalendarEvent.user_id == user_id,
         CalendarEvent.deleted_at.is_(None), CalendarEvent.calendar_id.in_(calendars))))
     masters = {r.id: r for r in rows if r.recurring_master_id is None}

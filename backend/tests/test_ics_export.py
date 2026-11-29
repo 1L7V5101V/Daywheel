@@ -3,7 +3,7 @@ from sqlalchemy import select
 
 from app.db.session import immediate_transaction
 from app.models import Calendar, CalendarEvent, User
-from app.services.ics_export import escape_text, fold_line
+from app.services.ics_export import escape_text, fold_line, future_rule, timezone_lines, zone_transitions
 from app.services.seed_service import new_id
 
 BASE = '/api/v1/calendar'
@@ -184,3 +184,91 @@ def test_display_boundary_excludes_hidden_history(logged_in):
         db.get(CalendarEvent, row['id']).display_from_at = int(datetime.fromisoformat('2027-01-05T00:00:00+00:00').timestamp())
     assert 'VEVENT' not in export(logged_in, **{'from': '2027-01-04', 'to': '2027-01-04'})
     assert 'VEVENT' in export(logged_in, **{'from': '2027-01-05', 'to': '2027-01-05'})
+
+
+@pytest.mark.parametrize('ending', [dict(end_type='count', count=5),
+    dict(end_type='until', until_date='2026-03-11')])
+def test_new_york_recurrence_export_preserves_nine_am_across_dst(logged_in, ending):
+    master = create(logged_in, start_at='2026-03-07T14:00:00Z', end_at='2026-03-07T15:00:00Z',
+        event_timezone='America/New_York', recurrence=dict(freq='daily', **ending))
+    assert logged_in.delete(BASE + '/events/' + master['id'], params=dict(scope='single',
+        occurrence_date='2026-03-08')).status_code == 204
+    response = logged_in.patch(BASE + '/events/' + master['id'], json=dict(scope='single',
+        occurrence_date='2026-03-09', title='Moved', start_at='2026-03-09T15:00:00Z',
+        end_at='2026-03-09T16:00:00Z'))
+    assert response.status_code == 200, response.text
+    content = export(logged_in)
+    assert content.count('BEGIN:VTIMEZONE') == content.count('END:VTIMEZONE') == 1
+    assert 'TZID:America/New_York' in content
+    assert 'DTSTART;TZID=America/New_York:20260307T090000' in content
+    assert 'DTEND;TZID=America/New_York:20260307T100000' in content
+    assert 'EXDATE;TZID=America/New_York:20260308T090000' in content
+    assert 'RECURRENCE-ID;TZID=America/New_York:20260309T090000' in content
+    assert 'DTSTART;TZID=America/New_York:20260309T110000' in content
+    assert 'BEGIN:DAYLIGHT' in content and 'BEGIN:STANDARD' in content
+    assert '20260308T020000' in content
+    assert 'TZOFFSETFROM:-0500' in content and 'TZOFFSETTO:-0400' in content
+    assert 'TZOFFSETFROM:-0400' in content and 'TZOFFSETTO:-0500' in content
+    if ending['end_type'] == 'until':
+        assert 'UNTIL=20260312T035959Z' in content
+
+
+def test_timezone_definitions_are_distinct_and_fixed_offsets_are_standard(logged_in):
+    for tz in ('America/New_York', 'America/New_York', 'Asia/Tokyo'):
+        create(logged_in, event_timezone=tz, recurrence=dict(freq='daily', end_type='count', count=2))
+    content = export(logged_in)
+    assert content.count('BEGIN:VTIMEZONE') == 2
+    tokyo = content.split('TZID:Asia/Tokyo', 1)[1].split('END:VTIMEZONE', 1)[0]
+    assert 'BEGIN:STANDARD' in tokyo
+    assert 'TZOFFSETFROM:+0900' in tokyo and 'TZOFFSETTO:+0900' in tokyo
+    assert 'DAYLIGHT' not in tokyo
+
+
+def test_unselected_google_history_is_exported_but_deleted_future_is_not(logged_in):
+    history = create(logged_in, title='Retained Google history')
+    future = create(logged_in, title='Removed Google future')
+    with immediate_transaction(logged_in.app.state.engine) as db:
+        calendar = Calendar(id=new_id(), user_id=history['user_id'], source_type='google',
+            name='Google', color='#123456', external_id='google-history', read_only=1,
+            is_selected=0, created_at=1, updated_at=1)
+        db.add(calendar)
+        db.flush()
+        db.get(CalendarEvent, history['id']).calendar_id = calendar.id
+        row = db.get(CalendarEvent, future['id'])
+        row.calendar_id, row.deleted_at = calendar.id, 1
+        calendar_id = calendar.id
+    content = export(logged_in, calendar_id=calendar_id)
+    assert 'SUMMARY:Retained Google history' in content
+    assert 'SUMMARY:Removed Google future' not in content
+
+
+
+def test_vtimezone_uses_exact_dst_transition_offsets():
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+    changes = list(zone_transitions(ZoneInfo('America/New_York'), 2026, 2026))
+    spring = next(change for change in changes if change[0].month == 3)
+    assert spring[0] == datetime(2026, 3, 8, 2)
+    assert spring[1] == timedelta(hours=-5) and spring[2][0] == timedelta(hours=-4)
+    half_hour = '\n'.join(timezone_lines('Australia/Lord_Howe', 2026, 2026))
+    assert 'TZOFFSETFROM:+1030' in half_hour and 'TZOFFSETTO:+1100' in half_hour
+    assert 'TZOFFSETFROM:+1100' in half_hour and 'TZOFFSETTO:+1030' in half_hour
+
+
+def test_unbounded_vtimezone_has_future_rules_and_utc_needs_no_definition(logged_in):
+    create(logged_in, event_timezone='America/New_York', recurrence=dict(freq='daily'))
+    create(logged_in, event_timezone='UTC', recurrence=dict(freq='daily'))
+    content = export(logged_in)
+    assert content.count('BEGIN:VTIMEZONE') == 1
+    assert 'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU' in content
+    assert 'RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU' in content
+
+
+def test_future_timezone_rule_handles_twenty_four_hour_transition():
+    from zoneinfo import ZoneInfo
+    samples = [wall for wall, _, _ in zone_transitions(ZoneInfo('America/Santiago'), 2100, 2128)
+        if wall.month == 9]
+    rule = future_rule(samples)
+    assert rule is not None
+    # A transition after the first Saturday is Sunday on dates 2 through 8.
+    assert 'BYDAY=SU;BYMONTHDAY=2,3,4,5,6,7,8' in rule

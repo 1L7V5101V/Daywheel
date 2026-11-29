@@ -9,8 +9,10 @@ import CalendarEventChip, { eventStyle, eventTime } from './CalendarEventChip';
 import type { EventPrefill } from './EventModal';
 
 export const HOUR_HEIGHT = 56;
+export const TOUCH_LONG_PRESS_MS = 350;
+const TOUCH_CANCEL_PX = 8;
 type RangePatch = Pick<CalendarEventUpdateInput, 'start_at' | 'end_at'>;
-type Gesture = { kind: 'select' | 'move' | 'resize'; day: string; minute: number; x: number; y: number; moved: boolean; item?: CalendarOccurrence; patch?: RangePatch };
+type Gesture = { kind: 'select' | 'move' | 'resize'; day: string; minute: number; x: number; y: number; moved: boolean; pointerId: number; touch: boolean; armed: boolean; timer?: ReturnType<typeof setTimeout>; item?: CalendarOccurrence; patch?: RangePatch };
 type Selection = { day: string; start: number; end: number };
 const minuteLabel = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(Math.floor(min % 60)).padStart(2, '0')}`;
 const selectionBounds = (a: number, b: number) => ({ start: Math.min(a, b), end: Math.min(1440, Math.max(Math.min(a, b) + 15, a, b)) });
@@ -24,8 +26,10 @@ export default function TimeGridView({ days, occurrences, disabled, canCreate, o
  const [now, setNow] = useState(() => new Date());
  const [selection, setSelection] = useState<Selection | null>(null);
  const [preview, setPreview] = useState<{ key: string; patch: RangePatch } | null>(null);
+ const [touchDragging, setTouchDragging] = useState(false);
  const today = localDate(now), todayVisible = days.includes(today);
  useEffect(() => { const timer = window.setInterval(() => setNow(new Date()), 30000); return () => window.clearInterval(timer); }, []);
+ useEffect(() => () => { if (gesture.current?.timer !== undefined) clearTimeout(gesture.current.timer); }, []);
  useEffect(() => {
   if (scroll.current) scroll.current.scrollTop = (todayVisible ? Math.max(0, new Date().getHours() - 2) : 7.5) * HOUR_HEIGHT;
   // Initial mount only; date navigation retains the user's scroll position.
@@ -37,19 +41,48 @@ export default function TimeGridView({ days, occurrences, disabled, canCreate, o
   const column = columns.find(column => { const rect = column.getBoundingClientRect(); return event.clientX >= rect.left && event.clientX < rect.right; }) ?? columns.find(column => column.dataset.day === fallbackDay)!;
   return { day: column.dataset.day!, minute: Math.max(0, Math.min(1440, (event.clientY - column.getBoundingClientRect().top) / HOUR_HEIGHT * 60)) };
  }
+ function clearGesture() {
+  if (gesture.current?.timer !== undefined) clearTimeout(gesture.current.timer);
+  gesture.current = null;
+  setTouchDragging(false);
+ }
  function begin(event: PointerEvent, day: string, item?: CalendarOccurrence, resize = false) {
   if (disabled || event.button !== 0 || (item ? item.read_only : !canCreate)) return;
-  event.preventDefault(); event.stopPropagation();
+  const isTouch = event.pointerType === 'touch' && !resize;
+  if (gesture.current?.timer !== undefined) clearTimeout(gesture.current.timer);
   const point = position(event, day);
-  gesture.current = { kind: item ? resize ? 'resize' : 'move' : 'select', day, minute: point.minute, x: event.clientX, y: event.clientY, moved: false, item };
-  grid.current?.setPointerCapture(event.pointerId);
+  const next: Gesture = { kind: item ? resize ? 'resize' : 'move' : 'select', day, minute: point.minute, x: event.clientX, y: event.clientY, moved: false, pointerId: event.pointerId, touch: isTouch, armed: !isTouch, item };
+  if (!isTouch) {
+   event.preventDefault(); event.stopPropagation();
+   gesture.current = next;
+   grid.current?.setPointerCapture(event.pointerId);
+   return;
+  }
+  if (item) event.stopPropagation();
+  next.timer = setTimeout(() => {
+   const current = gesture.current;
+   if (!current || current.pointerId !== next.pointerId || current.armed) return;
+   current.armed = true;
+   current.timer = undefined;
+   setTouchDragging(true);
+   try { grid.current?.setPointerCapture(next.pointerId); } catch {}
+   if (current.kind === 'select') {
+    const start = Math.min(1425, snapMinutes(current.minute));
+    setSelection({ day: current.day, ...selectionBounds(start, start) });
+   }
+  }, TOUCH_LONG_PRESS_MS);
+  gesture.current = next;
  }
  function createSelection(day: string, start: number, end: number) {
   onCreate({ is_all_day: false, ...computeRescheduledRange({ targetDay: day, startMin: start, endMin: end }) });
  }
  function move(event: PointerEvent) {
   const active = gesture.current;
-  if (!active) return;
+  if (!active || active.pointerId !== event.pointerId) return;
+  if (active.touch && !active.armed) {
+   if (Math.hypot(event.clientX - active.x, event.clientY - active.y) > TOUCH_CANCEL_PX) clearGesture();
+   return;
+  }
   if (Math.hypot(event.clientX - active.x, event.clientY - active.y) > 4) active.moved = true;
   if (!active.moved) return;
   const point = position(event, active.day);
@@ -75,8 +108,8 @@ export default function TimeGridView({ days, occurrences, disabled, canCreate, o
  }
  function finish(event: PointerEvent, cancelled = false) {
   const active = gesture.current;
-  if (!active) return;
-  gesture.current = null;
+  if (!active || active.pointerId !== event.pointerId) return;
+  clearGesture();
   if (grid.current?.hasPointerCapture(event.pointerId)) grid.current.releasePointerCapture(event.pointerId);
   setSelection(null); setPreview(null);
   if (cancelled) return;
@@ -93,10 +126,10 @@ export default function TimeGridView({ days, occurrences, disabled, canCreate, o
  }
  function keyboardSlot(day: string, minute: number) { if (!disabled && canCreate) createSelection(day, minute, Math.min(1440, minute + 60)); }
  return <div className={`calendar-grid-scroll${days.length === 1 ? ' is-day-view' : ''}`} ref={scroll}>
-  <div className="calendar-time-grid" style={{ '--day-count': days.length } as CSSProperties} ref={grid}
+  <div className={touchDragging ? 'calendar-time-grid is-touch-dragging' : 'calendar-time-grid'} style={{ '--day-count': days.length } as CSSProperties} ref={grid}
    onPointerMove={move} onPointerUp={event => finish(event)} onPointerCancel={event => finish(event, true)}
    onLostPointerCapture={event => { if (gesture.current) finish(event, true); }}
-   onKeyDown={event => { if (event.key === 'Escape') { gesture.current = null; setSelection(null); setPreview(null); } }}>
+   onKeyDown={event => { if (event.key === 'Escape') { clearGesture(); setSelection(null); setPreview(null); } }}>
    <div className="calendar-time-head"><div className="calendar-hour-corner"/>{days.map(day => <div key={day} className={`calendar-column-heading${day === today ? ' is-today' : ''}`}>
     <span>周{'日一二三四五六'[new Date(day + 'T12:00:00Z').getUTCDay()]}</span><time dateTime={day} className="calendar-date-number" aria-current={day === today ? 'date' : undefined}>{Number(day.slice(8))}</time><small>{day.slice(5, 7)} 月</small>
    </div>)}</div>

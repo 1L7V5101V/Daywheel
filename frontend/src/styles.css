@@ -128,14 +128,15 @@ html{scrollbar-gutter:stable}.journal-count.filled{color:var(--bg)}.journal-page
 .calendar-hour-column time{position:absolute;right:8px;transform:translateY(-50%);font-family:'Ubuntu Mono',ui-monospace,monospace;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
 .calendar-hour-column time:first-child{transform:translateY(3px)}
 .calendar-hour-column .calendar-end-tick{top:100%}
-.calendar-time-column{position:relative;min-width:0;border-right:1px solid var(--line);touch-action:none;user-select:none;background:repeating-linear-gradient(to bottom,transparent 0,transparent 55px,var(--line) 55px,var(--line) 56px)}
+.calendar-time-column{position:relative;min-width:0;border-right:1px solid var(--line);touch-action:pan-x pan-y;user-select:none;background:repeating-linear-gradient(to bottom,transparent 0,transparent 55px,var(--line) 55px,var(--line) 56px)}
 .calendar-time-column:last-child{border-right:0}
 .calendar-time-column.is-today,.calendar-all-day-cell.is-today{background-color:color-mix(in srgb,var(--blue) 7%,var(--surface))}
 .calendar-slot-buttons{position:absolute;inset:0;pointer-events:none}
 .calendar-slot{position:absolute;left:0;width:100%;height:28px;min-height:0;padding:0;border:0;border-radius:0;background:transparent;pointer-events:none}
 .calendar-slot:focus-visible{outline:2px solid var(--focus);outline-offset:-3px;background:var(--hover);z-index:2}
 .calendar-timed-event{position:absolute;z-index:2;min-height:14px;background:color-mix(in srgb,var(--event-color) 28%,var(--surface));border-left:3px solid var(--event-color);border-radius:3px;overflow:visible;color:var(--text)}
-.calendar-event-body{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:3px;min-height:0;width:100%;height:100%;padding:5px 5px 9px;border:0;background:transparent;text-align:left;border-radius:2px;overflow:hidden;touch-action:none;font-size:12px}
+.calendar-event-body{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:3px;min-height:0;width:100%;height:100%;padding:5px 5px 9px;border:0;background:transparent;text-align:left;border-radius:2px;overflow:hidden;touch-action:pan-x pan-y;font-size:12px}
+.calendar-time-grid.is-touch-dragging .calendar-time-column,.calendar-time-grid.is-touch-dragging .calendar-event-body{touch-action:none}
 .calendar-event-body:hover{background:color-mix(in srgb,var(--event-color) 15%,transparent)}
 .calendar-event-body strong{font-size:12px;font-weight:500;overflow-wrap:anywhere;line-height:1.4}
 .calendar-event-body>.font-mono-time{font-size:10px;white-space:nowrap}

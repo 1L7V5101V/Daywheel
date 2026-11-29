@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from app.db.session import immediate_transaction, read_session
 from app.models import ActivityCategory, ActivityRecord, ActivityType, Calendar, CalendarEvent, User
-from app.services import calendar_comparison
+from app.services import calendar_comparison, google_calendar_service
 
 BASE = '/api/v1/calendar'
 METRICS = ('planned_seconds', 'actual_recorded_seconds', 'overlap_recorded_seconds',
@@ -270,28 +270,44 @@ def test_timed_display_from_date_alone_hides_previous_days(comparison):
     assert result['days'][1]['planned_seconds'] == 7200
 
 
-def test_calendar_selection_filter_and_imported_metadata(comparison):
-    client, _, categories = comparison
-    local = event(client)
-    imported = event(client, title='Imported', color='#112233')
+def test_calendar_selection_filter_and_imported_metadata(comparison, monkeypatch):
+    client, clock, categories = comparison
+    clock[0] = seconds('2026-01-05T12:00:00Z')
+    monkeypatch.setattr(google_calendar_service, 'now_seconds', lambda: clock[0])
+    local = event(client, start='2026-01-05T09:00:00Z', end='2026-01-05T11:00:00Z')
+    local_extra = event(client, title='Local Extra', start='2026-01-05T13:00:00Z', end='2026-01-05T14:00:00Z')
+    imported = event(client, title='Imported', color='#112233',
+                     start='2026-01-05T09:00:00Z', end='2026-01-05T11:00:00Z')
+    future_google = event(client, title='Future Google', color='#223344',
+                          start='2026-01-05T15:00:00Z', end='2026-01-05T16:00:00Z')
     with immediate_transaction(client.app.state.engine) as db:
         user_id = db.scalar(select(User.id))
+        db.add(Calendar(id='local-2', user_id=user_id, source_type='local', name='Local Secondary',
+                        color='#778899', is_selected=1, read_only=0, external_id=None,
+                        created_at=1, updated_at=1))
         db.add(Calendar(id='google', user_id=user_id, source_type='google', name='Google Work',
                         color='#445566', is_selected=1, read_only=1, external_id='google-work',
                         created_at=1, updated_at=1))
         db.flush()
+        db.get(CalendarEvent, local_extra['id']).calendar_id = 'local-2'
         db.get(CalendarEvent, imported['id']).calendar_id = 'google'
+        db.get(CalendarEvent, future_google['id']).calendar_id = 'google'
     actual(client, categories[0]['types'][0]['id'], '2026-01-05T10:00:00Z', '2026-01-05T11:00:00Z')
     result = compare(client, calendar_id='google')
     item = result['days'][0]['timed_items'][0]
     assert item['event_id'] == imported['id'] and item['calendar_id'] == 'google'
     assert item['calendar_name'] == 'Google Work' and item['color'] == '#112233'
     assert item['read_only'] is True and item['is_recurring'] is False
-    assert result['summary']['planned_event_count'] == 1
-    assert len(compare(client)['days'][0]['timed_items']) == 2
+    assert result['summary']['planned_event_count'] == 2
+    assert len(compare(client)['days'][0]['timed_items']) == 4
     assert client.patch(BASE + '/calendars/google', json={'is_selected': False}).status_code == 200
-    assert [item['event_id'] for item in compare(client)['days'][0]['timed_items']] == [local['id']]
-    for calendar_id in ['google', 'missing']:
+    assert [row['event_id'] for row in compare(client)['days'][0]['timed_items']] == [
+        imported['id'], local['id'], local_extra['id']]
+    retained = compare(client, calendar_id='google')
+    assert [row['event_id'] for row in retained['days'][0]['timed_items']] == [imported['id']]
+    assert client.patch(BASE + '/calendars/local-2', json={'is_selected': False}).status_code == 200
+    assert [row['event_id'] for row in compare(client)['days'][0]['timed_items']] == [imported['id'], local['id']]
+    for calendar_id in ['local-2', 'missing']:
         filtered = compare(client, calendar_id=calendar_id)
         assert filtered['days'][0]['timed_items'] == []
         assert filtered['summary']['planned_seconds'] == filtered['summary']['overlap_recorded_seconds'] == 0

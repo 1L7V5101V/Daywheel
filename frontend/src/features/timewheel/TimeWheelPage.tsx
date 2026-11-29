@@ -129,11 +129,11 @@ export default function TimeWheelPage() {
         catch (error) { setCalendarError(calendarFailure(error)); }
         finally { calendarLock.current = false; setCalendarBusy(false); }
     }
-    function savePlanned(patch: CalendarEventCreateInput, recurrenceModified: boolean) {
+    function savePlanned(patch: CalendarEventCreateInput, recurrenceModified: boolean, recurrenceEndModified = true) {
         if (!editor) return;
         const { calendar_id, event_timezone, ...update } = patch;
         const { item, scope } = editor;
-        void mutateCalendar(() => item ? calendarApi.updateEvent(item.event_id, buildUpdatePayload({ item, scope, patch: update, recurrenceModified })) : calendarApi.createEvent(patch), () => setEditor(null));
+        void mutateCalendar(() => item ? calendarApi.updateEvent(item.event_id, buildUpdatePayload({ item, scope, patch: update, recurrenceModified, recurrenceEndModified })) : calendarApi.createEvent(patch), () => setEditor(null));
     }
     function requestDeletePlanned(item: CalendarOccurrence) {
         setCalendarError('');

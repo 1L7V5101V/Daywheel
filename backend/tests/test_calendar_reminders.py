@@ -428,3 +428,42 @@ def test_trigger_helper_fallback_and_multiple_specs():
     assert list(compute_reminder_triggers(occurrence, 'Asia/Hong_Kong')) == [
         (START - 86400, START - 18 * 3600, START + 30 * 3600),
         (START - 10 * 3600, START - 10 * 3600, START + 38 * 3600)]
+
+
+@pytest.mark.parametrize('offset,expected', [(-1, 0), (0, 1), (60, 1), (15 * 3600, 0), (15 * 3600 + 1, 0)])
+def test_all_day_same_day_nine_am_reminder(scheduler, offset, expected):
+    create(scheduler, is_all_day=True, start_at=None, end_at=None, start_date='2027-01-05',
+        end_date='2027-01-05', reminders=[dict(days_before=0, time_hhmm='09:00', timezone='UTC')])
+    nine_am = START - 3600
+    messages = tick(scheduler, nine_am + offset)
+    assert len(messages) == expected
+    if expected:
+        assert messages[0]['body'] == '全天日程（2027-01-05）'
+        assert len(tick(scheduler, nine_am + offset + 1)) == 1
+
+
+def test_overdue_base_reminders_coalesce_and_never_replay(scheduler):
+    create(scheduler, reminders=[dict(minutes_before=60), dict(minutes_before=30)])
+    message, = tick(scheduler, START - 600)
+    assert message['body'].startswith('10 分钟后开始')
+    assert len(tick(scheduler, START - 599)) == 1
+    saved = {r['trigger_at']: r for r in rows(scheduler)}
+    assert len(saved) == 2
+    assert saved[timestamp(START - 3600)]['status'] == 'skipped'
+    assert saved[timestamp(START - 3600)]['sent_at'] is None
+    assert saved[timestamp(START - 1800)]['status'] == 'sent'
+    assert all(r['snoozed_from_id'] is None for r in saved.values())
+
+
+@pytest.mark.parametrize('reverse', [False, True])
+def test_concurrent_overdue_groups_send_once(scheduler, reverse):
+    create(scheduler, reminders=[dict(minutes_before=30), dict(minutes_before=60)])
+    with read_session(scheduler[1]) as db:
+        actions = collect_due_calendar_reminders(db, START - 600)
+    if reverse:
+        actions.reverse()
+    with immediate_transaction(scheduler[1]) as db:
+        assert len(commit_calendar_reminder_actions(db, actions, START - 600)) == 1
+    with immediate_transaction(scheduler[1]) as db:
+        assert commit_calendar_reminder_actions(db, actions, START - 600) == []
+    assert sorted(r['status'] for r in rows(scheduler)) == ['sent', 'skipped']

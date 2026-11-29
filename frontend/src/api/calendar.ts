@@ -12,6 +12,10 @@ export interface RecurrenceRule {
  freq: 'daily' | 'weekly' | 'monthly' | 'yearly'; interval: number;
  end_type: 'never' | 'until' | 'count'; until_date?: string | null; count?: number | null;
 }
+export interface RecurrenceRulePatch {
+ freq: RecurrenceRule['freq']; interval: number;
+ end_type?: RecurrenceRule['end_type']; until_date?: string | null; count?: number | null;
+}
 export type ReminderSpec = { minutes_before: number } | { days_before: number; time_hhmm: string; timezone: string };
 export type CalendarReminderStatus = 'pending' | 'sent' | 'snoozed' | 'skipped' | 'cancelled';
 export interface CalendarReminderOut {
@@ -36,7 +40,7 @@ export interface CalendarEventCreateInput {
  event_timezone?: string | null; recurrence?: RecurrenceRule | null; reminders?: ReminderSpec[] | null;
 }
 export interface CalendarDeleteParams { scope?: 'single' | 'this_and_following'; occurrence_date?: string }
-export interface CalendarEventUpdateInput extends Omit<Partial<CalendarEventCreateInput>, 'calendar_id' | 'event_timezone'>, CalendarDeleteParams { event_timezone?: string }
+export interface CalendarEventUpdateInput extends Omit<Partial<CalendarEventCreateInput>, 'calendar_id' | 'event_timezone' | 'recurrence'>, CalendarDeleteParams { event_timezone?: string; recurrence?: RecurrenceRulePatch | null }
 export interface CalendarEventDetail {
  id: string; user_id: string; calendar_id: string; title: string; description: string; location: string; color: string | null;
  is_all_day: boolean; start_at: string | null; end_at: string | null; start_date: string | null; end_date: string | null;

@@ -46,11 +46,11 @@ export default function CalendarPage() {
  function create(prefill?: EventPrefill) {
   setFailure(''); setEditor({ prefill: prefill ?? { is_all_day: false, ...computeRescheduledRange({ targetDay: date, startMin: 540, endMin: 600 }) } });
  }
- function save(patch: CalendarEventCreateInput, recurrenceModified: boolean) {
+ function save(patch: CalendarEventCreateInput, recurrenceModified: boolean, recurrenceEndModified = true) {
   if (!editor) return;
   const item = editor.item;
   const { calendar_id, event_timezone, ...update } = patch;
-  void mutate(() => item ? calendarApi.updateEvent(item.event_id, buildUpdatePayload({ item, scope: editor.scope, patch: update, recurrenceModified })) : calendarApi.createEvent(patch), () => setEditor(null));
+  void mutate(() => item ? calendarApi.updateEvent(item.event_id, buildUpdatePayload({ item, scope: editor.scope, patch: update, recurrenceModified, recurrenceEndModified })) : calendarApi.createEvent(patch), () => setEditor(null));
  }
  function commitDrop(drop: PendingDrop, scope?: EventScope) {
   void mutate(() => calendarApi.updateEvent(drop.item.event_id, buildUpdatePayload({ item: drop.item, scope, patch: drop.patch })), () => { setPendingDrop(null); setScopeAction(null); });

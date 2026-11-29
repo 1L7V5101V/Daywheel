@@ -7,12 +7,12 @@ from urllib import request, parse, error
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, update
 
 from app.api.serialization import timestamp
 from app.config import Settings
 from app.db.session import immediate_transaction, read_session
-from app.models import Calendar, CalendarEvent, GoogleAccount, GoogleSyncState
+from app.models import Calendar, CalendarEvent, CalendarReminder, GoogleAccount, GoogleSyncState
 from app.schemas.calendar import valid_timezone
 from app.services.auth_service import now_seconds
 from app.services.calendar_reminder_service import cancel_pending_reminders
@@ -108,7 +108,7 @@ class GoogleCalendarClient:
         result = self._request(url, access_token=access_token)
         return dict(items=result.get('items', []), next_page_token=result.get('nextPageToken'),
                     next_sync_token=result.get('nextSyncToken'),
-                    default_reminders=result.get('defaultReminders', []))
+                    default_reminders=result.get('defaultReminders', []), timeZone=result.get('timeZone'))
 
 
 def utc_now(now_utc=None):
@@ -186,54 +186,6 @@ def sync_state(db, calendar, tz, now):
         state.sync_start_at, state.sync_start_date, state.sync_token = start, day, None
         state.updated_at = now
     return state
-
-
-def complete_oauth_callback(db, user_id, settings, states_store, client, code, state, now_utc=None):
-    now = utc_now(now_utc)
-    entry = states_store.pop(state, None)
-    if entry is None or entry['expires_at'] <= now or entry['user_id'] != user_id:
-        raise HTTPException(400, 'Invalid or expired OAuth state')
-    tz = checked_timezone(entry['device_timezone'])
-    day, start = boundary(tz, now)
-    tokens = client.exchange_code(settings.google_client_id, settings.google_client_secret,
-                                  settings.google_redirect_uri, code)
-    remote = client.list_calendars(tokens['access_token'])
-    account = db.scalar(select(GoogleAccount).where(GoogleAccount.user_id == user_id))
-    if account is None:
-        account = GoogleAccount(id=new_id(), user_id=user_id, refresh_token='', created_at=now)
-        db.add(account)
-    account.account_email = tokens['account_email']
-    account.access_token = tokens['access_token']
-    account.refresh_token = tokens.get('refresh_token') or account.refresh_token
-    account.token_expires_at = now + int(tokens.get('expires_in', 3600))
-    account.connected_at, account.disconnected_at, account.updated_at = now, None, now
-    account.sync_timezone, account.sync_start_date, account.sync_start_at = tz, day, start
-    existing = {r.external_id: r for r in google_calendars(db, user_id)}
-    had_selection = any(r.is_selected for r in existing.values())
-    primary = next((r['id'] for r in remote if r.get('primary')), remote[0]['id'] if remote else None)
-    for item in remote:
-        calendar = existing.get(item['id'])
-        if calendar is None:
-            calendar = Calendar(id=new_id(), user_id=user_id, source_type='google',
-                external_id=item['id'], read_only=1, is_selected=0, created_at=now, version=1)
-            db.add(calendar)
-        calendar.name = item.get('summary') or item['id']
-        calendar.external_summary = item.get('summary', '')
-        color = item.get('backgroundColor', '')
-        calendar.color = color if re.fullmatch(r'#[0-9a-fA-F]{6}', color or '') else '#A3B8D1'
-        calendar.is_google_primary = int(bool(item.get('primary')))
-        calendar.updated_at = now
-        if not had_selection:
-            calendar.is_selected = int(item['id'] == primary)
-        db.flush()
-        sync_state(db, calendar, tz, now)
-    for calendar in google_calendars(db, user_id, selected_only=True):
-        state_row = sync_state(db, calendar, tz, now)
-        state_row.sync_timezone, state_row.sync_start_date, state_row.sync_start_at = tz, day, start
-        state_row.sync_token, state_row.sync_status, state_row.updated_at = None, 'idle', now
-    db.flush()
-    sync_user_calendars(db, user_id, settings, client, now)
-    return status(db, user_id, settings)
 
 
 def retain_started(db, user_id, calendar, tz, now):
@@ -325,7 +277,9 @@ def reminder_specs(item, defaults, all_day, tz):
     return json.dumps(specs, ensure_ascii=False, sort_keys=True)
 
 
-def upsert_event(db, calendar, state, item, defaults, now):
+def upsert_event(db, calendar, state, item, defaults, now, calendar_tz=None):
+    calendar_tz = checked_timezone(calendar_tz or state.sync_timezone)
+    event_tz = checked_timezone(item.get('start', {}).get('timeZone') or calendar_tz)
     row = db.scalar(select(CalendarEvent).where(CalendarEvent.calendar_id == calendar.id,
         CalendarEvent.external_event_id == item['id'], CalendarEvent.deleted_at.is_(None)))
     if item.get('status') == 'cancelled':
@@ -353,7 +307,7 @@ def upsert_event(db, calendar, state, item, defaults, now):
         if row:
             remove_in_scope(db, row, state, now)
         return
-    reminders = reminder_specs(item, defaults, all_day, state.sync_timezone)
+    reminders = reminder_specs(item, defaults, all_day, calendar_tz)
     if row is None:
         row = CalendarEvent(id=new_id(), user_id=calendar.user_id, calendar_id=calendar.id,
             external_event_id=item['id'], created_at=now, updated_at=now, version=1)
@@ -361,6 +315,11 @@ def upsert_event(db, calendar, state, item, defaults, now):
     else:
         if row.start_at != values['start_at'] or row.start_date != values['start_date'] or row.reminders_json != reminders:
             cancel_pending_reminders(db, calendar.user_id, event_id=row.id, now=now)
+        if row.end_at != values['end_at'] or row.end_date != values['end_date']:
+            new_end = (int(datetime.combine(date.fromisoformat(values['end_date']) + timedelta(days=1),
+                time.min, ZoneInfo(event_tz)).timestamp()) if all_day else values['end_at'])
+            db.execute(update(CalendarReminder).where(CalendarReminder.event_id == row.id,
+                CalendarReminder.status == 'pending').values(occurrence_end_at=new_end, updated_at=now))
         # An existing visible pre-boundary segment must survive reconnection.
         field = 'display_from_date' if all_day else 'display_from_at'
         old = getattr(row, field)
@@ -371,35 +330,37 @@ def upsert_event(db, calendar, state, item, defaults, now):
         setattr(row, key, value)
     row.title = (item.get('summary') or '(Untitled)').strip()[:200] or '(Untitled)'
     row.description, row.location = item.get('description') or '', item.get('location') or ''
-    row.event_timezone = checked_timezone(start.get('timeZone') or state.sync_timezone)
+    row.event_timezone = event_tz
     row.reminders_json, row.external_etag = reminders, item.get('etag')
     row.external_updated_at = parse_instant(item['updated']) if item.get('updated') else None
     row.external_html_link, row.updated_at = item.get('htmlLink'), now
     db.flush()
 
 
-def fetch_events(client, account, calendar, state):
+def fetch_events(client, account, calendar, state, calendar_tz=None):
     def fetch(token):
         items, defaults, page, pages_seen = [], [], None, set()
-        next_sync = None
+        next_sync, tz = None, calendar_tz
         while True:
-            result = client.list_events(account.access_token, calendar.external_id, sync_token=token,
-                time_min=None if token else timestamp(state.sync_start_at), page_token=page)
+            result = client.list_events(account['access_token'], calendar['external_id'], sync_token=token,
+                time_min=None if token else timestamp(state['sync_start_at']), page_token=page)
             items.extend(result.get('items', []))
             if result.get('default_reminders') is not None:
                 defaults = result['default_reminders']
+            tz = result.get('timeZone') or tz
             next_sync = result.get('next_sync_token') or next_sync
             page = result.get('next_page_token')
             if not page:
-                return items, defaults, next_sync
+                return dict(items=items, defaults=defaults, next_sync=next_sync,
+                            calendar_tz=tz or state['sync_timezone'])
             if page in pages_seen:
                 raise GoogleApiError('Google returned a repeated page token')
             pages_seen.add(page)
-    token = state.sync_token
+    token = state['sync_token']
     try:
-        return (*fetch(token), not bool(token))
+        return dict(**fetch(token), full=not bool(token))
     except GoogleSyncTokenExpired:
-        return (*fetch(None), True)
+        return dict(**fetch(None), full=True)
 
 
 def record_error(state, exc, now):
@@ -407,44 +368,95 @@ def record_error(state, exc, now):
     state.last_error, state.updated_at = str(exc)[:500], now
 
 
-def sync_user_calendars(db, user_id, settings, client, now_utc=None):
-    now = utc_now(now_utc)
-    account = db.scalar(select(GoogleAccount).where(GoogleAccount.user_id == user_id,
-                                                   GoogleAccount.disconnected_at.is_(None)))
-    if account is None:
+def row_data(row):
+    return {c.name: getattr(row, c.name) for c in row.__table__.columns} if row is not None else None
+
+
+def sync_snapshot(db, user_id):
+    """Copy all values before closing the read session; no ORM objects cross HTTP I/O."""
+    calendars = [row_data(r) for r in google_calendars(db, user_id)]
+    return dict(account=row_data(db.scalar(select(GoogleAccount).where(GoogleAccount.user_id == user_id))),
+        calendars=calendars, states={r['id']: row_data(db.get(GoogleSyncState, r['id'])) for r in calendars})
+
+
+def planned_state(calendar, state, tz, now):
+    values = dict(state) if state else {c.name: None for c in GoogleSyncState.__table__.columns}
+    if not state:
+        values.update(calendar_id=calendar['id'], user_id=calendar['user_id'], sync_timezone=tz,
+                      sync_status='idle', updated_at=now)
+    if values['sync_start_at'] is None or values['sync_start_date'] is None:
+        day, start = boundary(values['sync_timezone'] or tz, now)
+        values.update(sync_start_at=start, sync_start_date=day, sync_token=None, updated_at=now)
+    return values
+
+
+def fetch_sync_data(snapshot, settings, client, now, remote=None):
+    """Network phase. The caller must close its SQLite session before entering."""
+    account = dict(snapshot['account'] or {})
+    if not account or account['disconnected_at'] is not None:
         raise HTTPException(404, 'Google account is not connected')
-    calendars = google_calendars(db, user_id, selected_only=True)
-    states = {r.id: sync_state(db, r, account.sync_timezone, now) for r in calendars}
-    if account.token_expires_at is not None and account.token_expires_at <= now + 60 and account.refresh_token:
-        try:
+    calendars = [r for r in snapshot['calendars'] if r['is_selected']]
+    fetched = dict(tokens=None, calendars={})
+    try:
+        if account['token_expires_at'] is not None and account['token_expires_at'] <= now + 60 and account['refresh_token']:
             tokens = client.refresh_access_token(settings.google_client_id, settings.google_client_secret,
-                                                 account.refresh_token)
-            account.access_token = tokens['access_token']
-            account.token_expires_at = now + int(tokens.get('expires_in', 3600))
-            account.updated_at = now
-        except GoogleApiError as exc:
-            for state in states.values():
-                record_error(state, exc, now)
-            db.flush()
-            return dict(synced_calendars=0, failed_calendars=len(calendars), status=status(db, user_id, settings))
-    synced = failed = 0
-    db.flush()
+                                                 account['refresh_token'])
+            fetched['tokens'] = tokens
+            account['access_token'] = tokens['access_token']
+        remote = client.list_calendars(account['access_token']) if remote is None else remote
+    except GoogleApiError as exc:
+        fetched['calendars'] = {r['id']: dict(error=str(exc)) for r in calendars}
+        return fetched
+    metadata = {r['id']: r for r in remote}
     for calendar in calendars:
-        state = states[calendar.id]
+        state = planned_state(calendar, snapshot['states'][calendar['id']], account['sync_timezone'], now)
         try:
-            # Savepoints roll back event changes AND reminder cancellations on any page/parse failure.
+            fetched['calendars'][calendar['id']] = fetch_events(client, account, calendar, state,
+                metadata.get(calendar['external_id'], {}).get('timeZone'))
+        except GoogleApiError as exc:
+            fetched['calendars'][calendar['id']] = dict(error=str(exc))
+    return fetched
+
+
+def apply_sync_data(db, user_id, snapshot, fetched, settings, now, recheck=True):
+    account = db.scalar(select(GoogleAccount).where(GoogleAccount.user_id == user_id))
+    if account is None or account.disconnected_at is not None or (recheck and row_data(account) != snapshot['account']):
+        return dict(synced_calendars=0, failed_calendars=0, status=status(db, user_id, settings))
+    if fetched['tokens']:
+        tokens = fetched['tokens']
+        account.access_token = tokens['access_token']
+        account.refresh_token = tokens.get('refresh_token') or account.refresh_token
+        account.token_expires_at = now + int(tokens.get('expires_in', 3600))
+        account.updated_at = now
+    synced = failed = 0
+    for original in snapshot['calendars']:
+        result = fetched['calendars'].get(original['id'])
+        if result is None:
+            continue
+        calendar = db.get(Calendar, original['id'])
+        state = db.get(GoogleSyncState, original['id'])
+        # A concurrent disconnect, deselection/reselection or newer sync invalidates this response.
+        if calendar is None or not calendar.is_selected or (recheck and (
+                row_data(calendar) != original or row_data(state) != snapshot['states'][original['id']])):
+            continue
+        state = sync_state(db, calendar, account.sync_timezone, now)
+        if 'error' in result:
+            record_error(state, result['error'], now)
+            failed += 1
+            continue
+        try:
+            # Roll back event changes and reminder cancellations together on parse/upsert failure.
             with db.begin_nested():
-                items, defaults, next_sync, full = fetch_events(client, account, calendar, state)
                 seen = set()
-                for item in items:
+                for item in result['items']:
                     seen.add(item['id'])
-                    upsert_event(db, calendar, state, item, defaults, now)
-                if full:
+                    upsert_event(db, calendar, state, item, result['defaults'], now, result['calendar_tz'])
+                if result['full']:
                     for row in db.scalars(select(CalendarEvent).where(CalendarEvent.calendar_id == calendar.id,
                             CalendarEvent.deleted_at.is_(None), CalendarEvent.external_event_id.is_not(None))):
                         if row.external_event_id not in seen:
                             remove_in_scope(db, row, state, now)
-                state.sync_token, state.sync_status = next_sync, 'idle'
+                state.sync_token, state.sync_status = result['next_sync'], 'idle'
                 state.last_synced_at, state.last_success_at, state.updated_at = now, now, now
                 state.last_error = None
                 db.flush()
@@ -456,9 +468,110 @@ def sync_user_calendars(db, user_id, settings, client, now_utc=None):
     return dict(synced_calendars=synced, failed_calendars=failed, status=status(db, user_id, settings))
 
 
+def sync_user_calendars(db, user_id, settings, client, now_utc=None):
+    """Compatibility entry point for callers that explicitly own a session."""
+    now = utc_now(now_utc)
+    snapshot = sync_snapshot(db, user_id)
+    fetched = fetch_sync_data(snapshot, settings, client, now)
+    return apply_sync_data(db, user_id, snapshot, fetched, settings, now)
+
+
+def sync_google_calendars(engine, user_id, settings, client, now_utc=None):
+    now = utc_now(now_utc)
+    with read_session(engine) as db:
+        snapshot = sync_snapshot(db, user_id)
+    fetched = fetch_sync_data(snapshot, settings, client, now)
+    with immediate_transaction(engine) as db:
+        return apply_sync_data(db, user_id, snapshot, fetched, settings, now)
+
+
+def fetch_oauth_data(snapshot, user_id, settings, states_store, client, code, state, now):
+    entry = states_store.pop(state, None)
+    if entry is None or entry['expires_at'] <= now or entry['user_id'] != user_id:
+        raise HTTPException(400, 'Invalid or expired OAuth state')
+    tz = checked_timezone(entry['device_timezone'])
+    day, start = boundary(tz, now)
+    tokens = client.exchange_code(settings.google_client_id, settings.google_client_secret,
+                                  settings.google_redirect_uri, code)
+    remote = client.list_calendars(tokens['access_token'])
+    account = dict(snapshot['account'] or dict(id=new_id(), user_id=user_id, refresh_token='', created_at=now))
+    account.update(account_email=tokens['account_email'], access_token=tokens['access_token'],
+        refresh_token=tokens.get('refresh_token') or account['refresh_token'],
+        token_expires_at=now + int(tokens.get('expires_in', 3600)), connected_at=now,
+        disconnected_at=None, updated_at=now, sync_timezone=tz, sync_start_date=day, sync_start_at=start)
+    calendars = {r['external_id']: dict(r) for r in snapshot['calendars']}
+    had_selection = any(r['is_selected'] for r in calendars.values())
+    primary = next((r['id'] for r in remote if r.get('primary')), remote[0]['id'] if remote else None)
+    for item in remote:
+        calendar = calendars.get(item['id'])
+        if calendar is None:
+            calendar = dict(id=new_id(), user_id=user_id, source_type='google', external_id=item['id'],
+                read_only=1, is_selected=0, created_at=now, version=1)
+            calendars[item['id']] = calendar
+        color = item.get('backgroundColor', '')
+        calendar.update(name=item.get('summary') or item['id'], external_summary=item.get('summary', ''),
+            color=color if re.fullmatch(r'#[0-9a-fA-F]{6}', color or '') else '#A3B8D1',
+            is_google_primary=int(bool(item.get('primary'))), updated_at=now)
+        if not had_selection:
+            calendar['is_selected'] = int(item['id'] == primary)
+    plan = dict(account=account, calendars=list(calendars.values()), states={})
+    for calendar in plan['calendars']:
+        values = planned_state(calendar, snapshot['states'].get(calendar['id']), tz, now)
+        if calendar['is_selected']:
+            values.update(sync_timezone=tz, sync_start_date=day, sync_start_at=start,
+                          sync_token=None, sync_status='idle', updated_at=now)
+        plan['states'][calendar['id']] = values
+    return plan, fetch_sync_data(plan, settings, client, now, remote)
+
+
+def apply_oauth_data(db, user_id, snapshot, plan, fetched, settings, now):
+    if sync_snapshot(db, user_id) != snapshot:
+        raise HTTPException(409, 'Google connection changed during authorization; please retry')
+    account = db.get(GoogleAccount, plan['account']['id'])
+    if account is None:
+        account = GoogleAccount(**plan['account'])
+        db.add(account)
+    else:
+        for key, value in plan['account'].items():
+            setattr(account, key, value)
+    for values in plan['calendars']:
+        calendar = db.get(Calendar, values['id'])
+        if calendar is None:
+            db.add(Calendar(**values))
+        else:
+            for key, value in values.items():
+                setattr(calendar, key, value)
+    db.flush()
+    for values in plan['states'].values():
+        state = db.get(GoogleSyncState, values['calendar_id'])
+        if state is None:
+            db.add(GoogleSyncState(**values))
+        else:
+            for key, value in values.items():
+                setattr(state, key, value)
+    db.flush()
+    return apply_sync_data(db, user_id, plan, fetched, settings, now, recheck=False)['status']
+
+
+def complete_oauth_callback(db, user_id, settings, states_store, client, code, state, now_utc=None):
+    """Compatibility entry point for explicit session owners."""
+    now = utc_now(now_utc)
+    snapshot = sync_snapshot(db, user_id)
+    plan, fetched = fetch_oauth_data(snapshot, user_id, settings, states_store, client, code, state, now)
+    return apply_oauth_data(db, user_id, snapshot, plan, fetched, settings, now)
+
+
+def connect_google_account(engine, user_id, settings, states_store, client, code, state, now_utc=None):
+    now = utc_now(now_utc)
+    with read_session(engine) as db:
+        snapshot = sync_snapshot(db, user_id)
+    plan, fetched = fetch_oauth_data(snapshot, user_id, settings, states_store, client, code, state, now)
+    with immediate_transaction(engine) as db:
+        return apply_oauth_data(db, user_id, snapshot, plan, fetched, settings, now)
+
+
 def sync_due_google_calendars(engine, ws_manager, settings, client, now_utc=None):
     now = utc_now(now_utc)
-    # Do not reserve SQLite's writer lock until a connected, selected calendar is due.
     with read_session(engine) as db:
         users = list(db.scalars(select(GoogleAccount.user_id).join(
             Calendar, Calendar.user_id == GoogleAccount.user_id).outerjoin(
@@ -467,11 +580,11 @@ def sync_due_google_calendars(engine, ws_manager, settings, client, now_utc=None
             or_(GoogleSyncState.last_synced_at.is_(None),
                 GoogleSyncState.last_synced_at <= now - settings.google_sync_interval_seconds)).distinct()))
     for user_id in users:
-        with immediate_transaction(engine) as db:
-            # Recheck connection/selection after obtaining the writer lock.
-            account = db.scalar(select(GoogleAccount).where(GoogleAccount.user_id == user_id))
-            if account is None or account.disconnected_at is not None:
+        try:
+            sync_google_calendars(engine, user_id, settings, client, now)
+        except HTTPException as exc:
+            if exc.status_code == 404:
                 continue
-            sync_user_calendars(db, user_id, settings, client, now)
+            raise
         ws_manager.broadcast_from_thread(user_id, dict(type='sync.changed', module='calendar',
             reason='google.synced', timestamp=timestamp(now)))
