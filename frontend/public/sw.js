@@ -5,6 +5,7 @@ self.addEventListener('push', event => {
  if (!data || typeof data.title !== 'string') return;
  event.waitUntil(self.registration.showNotification(data.title, {
   body: typeof data.body === 'string' ? data.body : '',
+  tag: typeof data.reminder_id === 'string' && data.reminder_id ? data.reminder_id : undefined,
   data: { target_path: data.target_path },
  }));
 });

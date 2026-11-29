@@ -1,4 +1,5 @@
 import { ApiError, http } from './client';
+import { toWholeSecondIso } from '../lib/timewheel';
 
 export interface CalendarSource {
  id: string; user_id: string; source_type: 'local' | 'google'; name: string; color: string;
@@ -12,6 +13,13 @@ export interface RecurrenceRule {
  end_type: 'never' | 'until' | 'count'; until_date?: string | null; count?: number | null;
 }
 export type ReminderSpec = { minutes_before: number } | { days_before: number; time_hhmm: string; timezone: string };
+export type CalendarReminderStatus = 'pending' | 'sent' | 'snoozed' | 'skipped' | 'cancelled';
+export interface CalendarReminderOut {
+ id: string; user_id: string; event_id: string; occurrence_date: string;
+ occurrence_start_at: string; occurrence_end_at: string; trigger_at: string; snoozed_from_id: string | null;
+ status: CalendarReminderStatus; sent_at: string | null; created_at: string; updated_at: string;
+}
+export type CalendarReminderSnoozeInput = { minutes: number } | { snooze_until: string };
 export interface CalendarOccurrence {
  id: string; master_id: string | null; event_id: string; occurrence_date: string;
  is_recurring: boolean; is_exception: boolean; read_only: boolean;
@@ -77,6 +85,8 @@ export const calendarApi = {
  updateCalendar: (id: string, body: CalendarUpdateInput) => http<CalendarSource>('/calendar/calendars/' + encodeURIComponent(id), 'PATCH', body),
  events: (params: CalendarEventsParams) => http<CalendarEventsResponse>('/calendar/events' + query(params)),
  comparison: (params: CalendarComparisonParams = {}) => http<CalendarComparisonResponse>('/calendar/comparison' + query(params)),
+ reminders: (status?: CalendarReminderStatus) => http<CalendarReminderOut[]>('/calendar/reminders' + query({ status })),
+ snoozeReminder: (id: string, body: CalendarReminderSnoozeInput) => http<CalendarReminderOut>('/calendar/reminders/' + encodeURIComponent(id) + '/snooze', 'POST', 'snooze_until' in body ? { snooze_until: toWholeSecondIso(body.snooze_until) } : body),
  event: (id: string) => http<CalendarEventDetail>(eventPath(id)),
  createEvent: (body: CalendarEventCreateInput) => http<CalendarEventDetail>('/calendar/events', 'POST', body),
  updateEvent: (id: string, body: CalendarEventUpdateInput) => http<CalendarEventDetail>(eventPath(id), 'PATCH', body),
@@ -86,6 +96,8 @@ export function calendarFailure(error: unknown): string {
  if (error instanceof ApiError) {
   if (error.detail?.code === 'CALENDAR_READ_ONLY') return '未保存：此日历为只读，无法修改日程。';
   if (error.detail?.code === 'RECURRENCE_SCOPE_REQUIRED') return '未保存：请选择仅此次或此次及以后。';
+  if (error.detail?.code === 'REMINDER_NOT_SNOOZABLE') return '未保存：该提醒已取消或已跳过，无法延后。';
+  if (error.detail?.code === 'EVENT_UNAVAILABLE') return '未保存：关联日程已删除或未显示，无法延后。';
   if (error.status === 0) return '未保存：连接中断，请检查网络并刷新确认结果。';
   if (error.status >= 500) return '未保存：服务器暂时无法处理，请稍后重试。';
   if (error.status === 422) return '未保存：请检查日程日期、时间和重复规则。';

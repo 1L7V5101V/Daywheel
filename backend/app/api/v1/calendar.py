@@ -2,11 +2,26 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, Query, Response
 from app.api.deps import database, data_identity, sync_after_commit
 from app.schemas.calendar import (CalendarOut, CalendarUpdate, CalendarEventCreate,
-    CalendarEventUpdate, CalendarEventsResponse, CalendarComparisonResponse, LocalDate, Scope, Timezone)
+    CalendarEventUpdate, CalendarEventsResponse, CalendarComparisonResponse, LocalDate, Scope, Timezone,
+    CalendarReminderOut, CalendarReminderSnooze, CalendarReminderStatus)
 from app.services import calendar_service as service
 from app.services import calendar_comparison
+from app.services import calendar_reminder_service
 
 router = APIRouter(prefix='/calendar', tags=['calendar'])
+
+
+@router.get('/reminders', response_model=list[CalendarReminderOut])
+def reminders(status: CalendarReminderStatus | None = None,
+              identity=Depends(data_identity), db=Depends(database)):
+    return calendar_reminder_service.list_reminders(db, identity.user.id, status)
+
+
+@router.post('/reminders/{reminder_id}/snooze', response_model=CalendarReminderOut, status_code=201,
+             dependencies=[sync_after_commit('calendar', 'calendar.reminder_snoozed')])
+def snooze(reminder_id: str, body: CalendarReminderSnooze,
+           identity=Depends(data_identity), db=Depends(database)):
+    return calendar_reminder_service.snooze_reminder(db, identity.user.id, reminder_id, body)
 
 
 @router.get('/calendars', response_model=list[CalendarOut])

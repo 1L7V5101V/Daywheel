@@ -1,5 +1,6 @@
 export interface Reminder {
  type: 'notification.reminder'; reminder_type: string; title: string; body: string; target_path: string; timestamp: string;
+ reminder_id?: string; event_id?: string; occurrence_date?: string; snooze_options?: number[];
 }
 type Cache = { invalidateQueries: (filters: { queryKey: readonly string[]; refetchType?: 'active' }) => unknown };
 const modules: Record<string, string> = { timewheel: 'timewheel', todo: 'todos', journal: 'journal', calendar: 'calendar', settings: 'settings' };
@@ -15,7 +16,15 @@ export function handleRealtimeMessage(raw: string, cache: Cache, onReminder: (re
  if (event.type === 'sync.changed' && typeof event.module === 'string' && Object.hasOwn(modules, event.module)) {
   void cache.invalidateQueries({ queryKey: [modules[event.module]] });
  }
- if (event.type === 'notification.reminder' && ['reminder_type','title','body','target_path','timestamp'].every(key => typeof event[key] === 'string')) onReminder(event as Reminder);
+ if (event.type === 'notification.reminder' && ['reminder_type','title','body','target_path','timestamp'].every(key => typeof event[key] === 'string')) {
+  const reminder: Reminder = { type: event.type, reminder_type: event.reminder_type, title: event.title, body: event.body, target_path: event.target_path, timestamp: event.timestamp };
+  for (const key of ['reminder_id', 'event_id', 'occurrence_date'] as const) if (typeof event[key] === 'string') reminder[key] = event[key];
+  if (Array.isArray(event.snooze_options)) {
+   const options = [...new Set<number>(event.snooze_options.filter((minutes: unknown): minutes is number => typeof minutes === 'number' && Number.isInteger(minutes) && minutes > 0))];
+   if (options.length) reminder.snooze_options = options;
+  }
+  onReminder(reminder);
+ }
  return false;
 }
 export function connectRealtime(cache: Cache, onReminder: (reminder: Reminder) => void, onUnauthorized: () => void): () => void {

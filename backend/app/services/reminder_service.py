@@ -12,6 +12,7 @@ from app.models.journal import JournalEntry
 from app.services.auth_service import now_seconds
 from app.services.seed_service import new_id
 from app.api.serialization import timestamp
+from app.services.calendar_reminder_service import collect_due_calendar_reminders, commit_calendar_reminder_actions
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +69,8 @@ def evaluate_and_dispatch(engine, ws_manager, now_utc=None, push_sender=None):
                 notification = (settings.user_id, {'type': 'notification.reminder', 'reminder_type': kind,
                     'title': title, 'body': body, 'target_path': target, 'timestamp': timestamp(now)}, subscriptions)
                 candidates.append((key, notification))
-    if candidates:
+        calendar_actions = collect_due_calendar_reminders(db, now)
+    if candidates or calendar_actions:
         with immediate_transaction(engine) as db:
             for key, notification in candidates:
                 user_id, message, _ = notification
@@ -82,6 +84,7 @@ def evaluate_and_dispatch(engine, ws_manager, now_utc=None, push_sender=None):
                 db.add(ReminderDispatchLog(id=new_id(), user_id=user_id, reminder_type=kind,
                     dedupe_key=key, dispatched_at=now))
                 pending.append(notification)
+            pending.extend(commit_calendar_reminder_actions(db, calendar_actions, now))
     config = getattr(ws_manager, 'settings', None) or Settings()
     sender = push_sender or (lambda subscription, message: default_push_sender(subscription, message, config))
     for user_id, message, subscriptions in pending:

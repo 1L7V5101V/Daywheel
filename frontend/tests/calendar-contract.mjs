@@ -4,8 +4,8 @@ import ts from 'typescript';
 const read = path => readFile(new URL(path, import.meta.url), 'utf8');
 const moduleUrl = source => 'data:text/javascript;base64,' + Buffer.from(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText).toString('base64');
 const clientUrl = moduleUrl((await read('../src/api/client.ts')).replace("'@tanstack/react-query'", JSON.stringify(import.meta.resolve('@tanstack/react-query'))));
-const { calendarApi, calendarFailure } = await import(moduleUrl((await read('../src/api/calendar.ts')).replace("'./client'", JSON.stringify(clientUrl))));
 const timeUrl = moduleUrl(await read('../src/lib/timewheel.ts'));
+const { calendarApi, calendarFailure } = await import(moduleUrl((await read('../src/api/calendar.ts')).replace("'./client'", JSON.stringify(clientUrl)).replace("'../lib/timewheel'", JSON.stringify(timeUrl))));
 const dateUrl = moduleUrl(await read('../src/lib/calendar.ts'));
 const { weekBounds, groupOccurrencesByDay } = await import(moduleUrl((await read('../src/lib/calendarEvents.ts')).replace("'./calendar'", JSON.stringify(dateUrl)).replace("'./timewheel'", JSON.stringify(timeUrl))));
 const id = 'a /&中', encoded = encodeURIComponent(id), item = { id, title: '日程' };
@@ -14,8 +14,14 @@ const update = { title: '修改', scope: 'single', occurrence_date: '2026-11-23'
 const params = { from: '2026-11-23T00:00:00Z', to: '2026-11-30T00:00:00Z', tz: 'Asia/Hong_Kong', calendar_id: id, include_unselected: false };
 const scope = { scope: 'this_and_following', occurrence_date: '2026-11-23' };
 const comparisonParams = { from_date: '2026-11-23', to_date: '2026-11-29', tz: 'Asia/Hong_Kong', calendar_id: id };
+const reminder = { id: 'r1', user_id: 'u1', event_id: id, occurrence_date: '2026-11-29', occurrence_start_at: '2026-11-29T07:00:00Z', occurrence_end_at: '2026-11-29T08:00:00Z', trigger_at: '2026-11-29T06:00:00Z', snoozed_from_id: null, status: 'pending', sent_at: null, created_at: '2026-11-29T05:00:00Z', updated_at: '2026-11-29T05:00:00Z' };
 for (const [call, path, method, body, result] of [
  [() => calendarApi.calendars(), '/calendar/calendars', 'GET', undefined, [item]],
+ [() => calendarApi.reminders(), '/calendar/reminders', 'GET', undefined, [reminder]],
+ [() => calendarApi.reminders('pending'), '/calendar/reminders?status=pending', 'GET', undefined, [reminder]],
+ [() => calendarApi.snoozeReminder('r /1', { minutes: 10 }), '/calendar/reminders/r%20%2F1/snooze', 'POST', { minutes: 10 }, { ...reminder, snoozed_from_id: 'r /1' }],
+ [() => calendarApi.snoozeReminder('r1', { snooze_until: '2026-11-29T06:00:00.999Z' }), '/calendar/reminders/r1/snooze', 'POST', { snooze_until: '2026-11-29T06:00:00Z' }, reminder],
+ [() => calendarApi.snoozeReminder('r1', { snooze_until: '2026-11-29T14:00:00.999+08:00' }), '/calendar/reminders/r1/snooze', 'POST', { snooze_until: '2026-11-29T06:00:00Z' }, reminder],
  [() => calendarApi.comparison(), '/calendar/comparison', 'GET', undefined, { days: [] }],
  [() => calendarApi.comparison({ date: '2026-11-23', tz: 'Asia/Hong_Kong' }), '/calendar/comparison?' + new URLSearchParams({ date: '2026-11-23', tz: 'Asia/Hong_Kong' }), 'GET', undefined, { days: [] }],
  [() => calendarApi.comparison(comparisonParams), '/calendar/comparison?' + new URLSearchParams(comparisonParams), 'GET', undefined, { days: [] }],
@@ -37,6 +43,10 @@ for (const [call, path, method, body, result] of [
   return result === undefined ? new Response(null, { status: 204 }) : Response.json(result);
  };
  assert.deepEqual(await call(), result);
+}
+for (const [code, message] of [['REMINDER_NOT_SNOOZABLE', '未保存：该提醒已取消或已跳过，无法延后。'], ['EVENT_UNAVAILABLE', '未保存：关联日程已删除或未显示，无法延后。']]) {
+ globalThis.fetch = async () => Response.json({ detail: { code, message: 'internal' } }, { status: 409 });
+ await assert.rejects(calendarApi.snoozeReminder('r1', { minutes: 10 }), error => { assert.equal(calendarFailure(error), message); return true; });
 }
 for (const [code, status, match] of [['CALENDAR_READ_ONLY',403,/未保存：.*只读/], ['RECURRENCE_SCOPE_REQUIRED',400,/未保存：.*仅此次/], ['OTHER',503,/未保存：.*服务器/]]) {
  globalThis.fetch = async () => Response.json({ detail: { code, message: 'internal' } }, { status });
@@ -77,4 +87,4 @@ assert.deepEqual(daysWith({ ...timed, display_from_at: '2026-11-23T16:00:00Z' },
 assert.deepEqual(daysWith({ ...timed, display_from_at: timed.end_at },'UTC'), []);
 assert.deepEqual(daysWith({ ...allDay, display_from_date: '2026-11-24' },'UTC'), ['2026-11-24']);
 assert.deepEqual(daysWith({ ...allDay, start_date: '2026-11-21', end_date: '2026-12-01' },'UTC'), week.days);
-console.log('Calendar contracts passed: 8 endpoints, comparison date/range/optional queries, encoding, bodies, 204, failures, week bounds and occurrence visibility.');
+console.log('Calendar contracts passed: 10 endpoints, reminder filters/snooze/UTC normalization, comparison date/range/optional queries, encoding, bodies, 204, failures, week bounds and occurrence visibility.');

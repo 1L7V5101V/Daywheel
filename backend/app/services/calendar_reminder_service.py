@@ -1,0 +1,226 @@
+"""Calendar reminder collection is read-only; actions are rechecked under the writer lock."""
+import json
+from datetime import date, datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
+from fastapi import HTTPException
+from sqlalchemy import select, update
+from app.api.serialization import serialize, timestamp
+from app.models import Calendar, CalendarEvent, CalendarReminder
+from app.models.settings import PushSubscription
+from app.services.auth_service import now_seconds
+from app.services.seed_service import new_id
+from app.services.recurrence import matches_rule
+
+
+def compute_reminder_triggers(occurrence, fallback_tz):
+    if not occurrence['is_all_day']:
+        start = int(datetime.fromisoformat(occurrence['start_at'].replace('Z', '+00:00')).timestamp())
+        end = int(datetime.fromisoformat(occurrence['end_at'].replace('Z', '+00:00')).timestamp())
+        for spec in occurrence['reminders']:
+            yield start - spec['minutes_before'] * 60, start, end
+    else:
+        start_d = date.fromisoformat(occurrence['start_date'])
+        end_d = date.fromisoformat(occurrence['end_date'])
+        for spec in occurrence['reminders']:
+            zone = ZoneInfo(spec.get('timezone') or fallback_tz)
+            hh, mm = map(int, spec['time_hhmm'].split(':'))
+            trigger = datetime.combine(start_d - timedelta(days=spec['days_before']), time(hh, mm), zone)
+            start = datetime.combine(start_d, time.min, zone)
+            end = datetime.combine(end_d + timedelta(days=1), time.min, zone)
+            yield int(trigger.timestamp()), int(start.timestamp()), int(end.timestamp())
+
+
+def cancel_pending_reminders(db, user_id, event_id=None, event_ids=None, calendar_id=None,
+                             from_occurrence_date=None, occurrence_date=None, now=None):
+    query = update(CalendarReminder).where(CalendarReminder.user_id == user_id,
+                                           CalendarReminder.status == 'pending')
+    if event_id is not None:
+        query = query.where(CalendarReminder.event_id == event_id)
+    if event_ids is not None:
+        query = query.where(CalendarReminder.event_id.in_(event_ids))
+    if calendar_id is not None:
+        query = query.where(CalendarReminder.event_id.in_(select(CalendarEvent.id).where(
+            CalendarEvent.user_id == user_id, CalendarEvent.calendar_id == calendar_id)))
+    if from_occurrence_date is not None:
+        query = query.where(CalendarReminder.occurrence_date >= from_occurrence_date)
+    if occurrence_date is not None:
+        query = query.where(CalendarReminder.occurrence_date == occurrence_date)
+    db.execute(query.values(status='cancelled', updated_at=now_seconds() if now is None else now))
+
+
+def list_reminders(db, user_id, status=None):
+    query = select(CalendarReminder).where(CalendarReminder.user_id == user_id)
+    if status is not None:
+        query = query.where(CalendarReminder.status == status)
+    return [serialize(row) for row in db.scalars(query.order_by(
+        CalendarReminder.trigger_at.desc(), CalendarReminder.created_at.desc()).limit(200))]
+
+
+def active_event(db, user_id, event_id, occurrence_date):
+    event = db.get(CalendarEvent, event_id)
+    if event is None or event.user_id != user_id or event.deleted_at is not None or event.is_cancelled_exception:
+        return None
+    calendar = db.get(Calendar, event.calendar_id)
+    if calendar is None or calendar.user_id != user_id or not calendar.is_selected:
+        return None
+    master = db.get(CalendarEvent, event.recurring_master_id) if event.recurring_master_id else event
+    if master is None or master.deleted_at is not None:
+        return None
+    if master.recurrence_freq and not matches_rule(master, occurrence_date):
+        return None
+    cancelled = db.scalar(select(CalendarEvent.id).where(
+        CalendarEvent.user_id == user_id, CalendarEvent.recurring_master_id == master.id,
+        CalendarEvent.original_occurrence_date == occurrence_date,
+        CalendarEvent.deleted_at.is_(None), CalendarEvent.is_cancelled_exception == 1))
+    return None if cancelled else event
+
+
+def snooze_reminder(db, user_id, reminder_id, body, now_utc=None):
+    src = db.get(CalendarReminder, reminder_id)
+    if src is None or src.user_id != user_id:
+        raise HTTPException(404, 'Reminder not found')
+    if src.status in ('cancelled', 'skipped'):
+        raise HTTPException(409, {'code': 'REMINDER_NOT_SNOOZABLE', 'message': 'Reminder cannot be snoozed'})
+    if active_event(db, user_id, src.event_id, src.occurrence_date) is None:
+        raise HTTPException(409, {'code': 'EVENT_UNAVAILABLE', 'message': 'Event is unavailable'})
+    now = now_seconds() if now_utc is None else now_utc
+    trigger = now + body.minutes * 60 if body.minutes is not None else body.snooze_until
+    if trigger <= now:
+        raise HTTPException(422, 'Snooze target must be in the future')
+    if src.status == 'pending':
+        src.status, src.updated_at = 'snoozed', now
+    row = CalendarReminder(id=new_id(), user_id=user_id, event_id=src.event_id,
+        occurrence_date=src.occurrence_date, occurrence_start_at=src.occurrence_start_at,
+        occurrence_end_at=src.occurrence_end_at, trigger_at=trigger, snoozed_from_id=src.id,
+        status='pending', sent_at=None, created_at=now, updated_at=now)
+    db.add(row)
+    db.flush()
+    return serialize(row)
+
+
+def notification(db, user_id, event, occurrence_date, start, end, trigger, now, reminder_id=None, snoozed=False):
+    from app.services.calendar_service import primary_timezone
+    zone = ZoneInfo(primary_timezone(db, user_id))
+    label = datetime.fromtimestamp(start, zone).strftime('%Y-%m-%d %H:%M')
+    label += '–' + datetime.fromtimestamp(end, zone).strftime('%Y-%m-%d %H:%M') + f' ({zone.key})'
+    if now < start:
+        body = f'{max(1, (start - now + 59) // 60)} 分钟后开始 · {label}'
+    elif trigger == start and not snoozed:
+        body = f'现在开始 · {label}'
+    else:
+        body = f'已开始 {max(1, (now - start) // 60)} 分钟 · {label}'
+    return dict(type='notification.reminder', reminder_type='calendar_event', reminder_id=reminder_id,
+        event_id=event.id, occurrence_date=occurrence_date, title=f'日程提醒：{event.title}', body=body,
+        target_path=f'/calendar?view=week&date={occurrence_date}', snooze_options=[5, 10, 15, 30],
+        timestamp=timestamp(now))
+
+
+def base_reminder(db, user_id, event_id, occurrence_date, start, trigger):
+    return db.scalar(select(CalendarReminder.id).where(CalendarReminder.user_id == user_id,
+        CalendarReminder.event_id == event_id, CalendarReminder.occurrence_date == occurrence_date,
+        CalendarReminder.occurrence_start_at == start, CalendarReminder.trigger_at == trigger,
+        CalendarReminder.snoozed_from_id.is_(None)).limit(1))
+
+
+def eligible(trigger, start, end, now):
+    return trigger <= now and ((trigger < start and now < start)
+        or (trigger == start and now < min(end, start + 120)))
+
+
+def collect_due_calendar_reminders(db, now):
+    """Collect plain action tuples without flushing or acquiring a writer lock."""
+    from app.services.calendar_service import list_events, primary_timezone
+    actions = []
+    for row in db.scalars(select(CalendarReminder).where(
+            CalendarReminder.status == 'pending', CalendarReminder.trigger_at <= now)):
+        event = active_event(db, row.user_id, row.event_id, row.occurrence_date)
+        if event is None:
+            actions.append(('cancel', row.id))
+        elif now >= row.occurrence_end_at:
+            actions.append(('skip', row.id))
+        else:
+            actions.append(('send_existing', row.id, row.user_id, notification(db, row.user_id,
+                event, row.occurrence_date, row.occurrence_start_at, row.occurrence_end_at,
+                row.trigger_at, now, row.id, snoozed=row.snoozed_from_id is not None)))
+    users = db.scalars(select(Calendar.user_id).where(Calendar.is_selected == 1).distinct())
+    for user_id in users:
+        tz = primary_timezone(db, user_id)
+        lookahead = 35
+        specs = db.scalars(select(CalendarEvent.reminders_json).join(Calendar).where(
+            CalendarEvent.user_id == user_id, CalendarEvent.deleted_at.is_(None),
+            CalendarEvent.is_cancelled_exception == 0, Calendar.is_selected == 1))
+        for value in specs:
+            for spec in json.loads(value):
+                days = spec.get('days_before', (spec.get('minutes_before', 0) + 1439) // 1440)
+                lookahead = max(lookahead, min(days, 365))
+        current = datetime.fromtimestamp(now, timezone.utc)
+        # Windows' timestamp serializer cannot format a negative Unix timestamp.
+        range_start = max(datetime(1970, 1, 1, tzinfo=timezone.utc), current - timedelta(days=2))
+        occurrences = list_events(db, user_id, range_start,
+            current + timedelta(days=lookahead + 2), tz, include_unselected=False)['occurrences']
+        seen = set()
+        for occurrence in occurrences:
+            for trigger, start, end in compute_reminder_triggers(occurrence, tz):
+                key = (occurrence['event_id'], occurrence['occurrence_date'], start, trigger)
+                if not eligible(trigger, start, end, now) or key in seen:
+                    continue
+                seen.add(key)
+                if base_reminder(db, user_id, *key) is not None:
+                    continue
+                event = db.get(CalendarEvent, occurrence['event_id'])
+                actions.append(('create_and_send', user_id, *key[:2], start, end, trigger,
+                    notification(db, user_id, event, occurrence['occurrence_date'], start, end, trigger, now)))
+    return actions
+
+
+def commit_calendar_reminder_actions(db, actions, now):
+    from app.services.calendar_service import list_events, primary_timezone
+    pending = []
+    for action in actions:
+        kind = action[0]
+        if kind != 'create_and_send':
+            row = db.get(CalendarReminder, action[1])
+            if row is None or row.status != 'pending':
+                continue
+            event = active_event(db, row.user_id, row.event_id, row.occurrence_date)
+            # Recheck transitions as well as status after acquiring the writer lock.
+            if event is None:
+                row.status = 'cancelled'
+            elif now >= row.occurrence_end_at:
+                row.status = 'skipped'
+            else:
+                row.status, row.sent_at = 'sent', now
+            row.updated_at = now
+            if row.status != 'sent':
+                continue
+            payload = notification(db, row.user_id, event, row.occurrence_date,
+                row.occurrence_start_at, row.occurrence_end_at, row.trigger_at, now, row.id,
+                snoozed=row.snoozed_from_id is not None)
+        else:
+            _, user_id, event_id, slot, start, end, trigger, _ = action
+            if base_reminder(db, user_id, event_id, slot, start, trigger) is not None:
+                continue
+            event = active_event(db, user_id, event_id, slot)
+            if event is None or not eligible(trigger, start, end, now):
+                continue
+            # An edit may have committed between collection and this transaction.
+            tz = primary_timezone(db, user_id)
+            current = datetime.fromtimestamp(start, timezone.utc)
+            occurrences = list_events(db, user_id, current - timedelta(days=2),
+                current + timedelta(days=2), tz, calendar_id=event.calendar_id)['occurrences']
+            valid = any(o['event_id'] == event_id and o['occurrence_date'] == slot
+                and (trigger, start, end) in compute_reminder_triggers(o, tz) for o in occurrences)
+            if not valid:
+                continue
+            row = CalendarReminder(id=new_id(), user_id=user_id, event_id=event_id,
+                occurrence_date=slot, occurrence_start_at=start, occurrence_end_at=end,
+                trigger_at=trigger, snoozed_from_id=None, status='sent', sent_at=now,
+                created_at=now, updated_at=now)
+            db.add(row)
+            db.flush()
+            payload = notification(db, user_id, event, slot, start, end, trigger, now, row.id)
+        subscriptions = [(r.id, {'endpoint': r.endpoint, 'keys': {'p256dh': r.p256dh, 'auth': r.auth}})
+            for r in db.scalars(select(PushSubscription).where(PushSubscription.user_id == row.user_id))]
+        pending.append((row.user_id, payload, subscriptions))
+    db.flush()
+    return pending

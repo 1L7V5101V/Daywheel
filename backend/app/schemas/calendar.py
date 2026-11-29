@@ -48,6 +48,33 @@ Color = Annotated[str, Field(pattern=r'^#[0-9a-fA-F]{6}$')]
 Title = Annotated[str, BeforeValidator(trimmed), Field(min_length=1, max_length=200)]
 Name = Annotated[str, BeforeValidator(trimmed), Field(min_length=1, max_length=100)]
 Scope = Literal['single', 'this_and_following']
+CalendarReminderStatus = Literal['pending', 'sent', 'snoozed', 'skipped', 'cancelled']
+
+
+class CalendarReminderOut(BaseModel):
+    id: str
+    user_id: str
+    event_id: str
+    occurrence_date: str
+    occurrence_start_at: str
+    occurrence_end_at: str
+    trigger_at: str
+    snoozed_from_id: str | None
+    status: CalendarReminderStatus
+    sent_at: str | None
+    created_at: str
+    updated_at: str
+
+
+class CalendarReminderSnooze(Input):
+    minutes: Annotated[StrictInt, Field(ge=1, le=1440)] | None = None
+    snooze_until: Timestamp | None = None
+
+    @model_validator(mode='after')
+    def exactly_one_target(self):
+        if (self.minutes is None) == (self.snooze_until is None):
+            raise ValueError('Provide exactly one of minutes or snooze_until')
+        return self
 
 
 class CalendarOut(BaseModel):
