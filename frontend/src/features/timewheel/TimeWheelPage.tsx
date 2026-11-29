@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, GripVertical } from 'lucide-react';
+import { Bell, ChevronLeft, ChevronRight, GripVertical } from 'lucide-react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { timewheelApi, type ActivityType, type Boundary, type Selection } from '../../api/timewheel';
@@ -12,6 +12,11 @@ import { clock, dayRange, duration, localDate, localInput, toWholeSecondIso } fr
 import { selectedDate } from '../../lib/calendar';
 import TimeWheelHeader from './TimeWheelHeader';
 import RecordModal from './RecordModal';
+import { calendarApi, calendarFailure, type CalendarEventCreateInput, type CalendarOccurrence } from '../../api/calendar';
+import { upcomingAndTodayEvents } from '../../components/shared/timewheelOuterRing';
+import { buildUpdatePayload, computeRescheduledRange, occurrenceKey } from '../../lib/calendarGrid';
+import EventModal, { CalendarDialog, ReadOnlyDetailModal, RecurrenceScopeDialog, type EventPrefill, type EventScope } from '../calendar/EventModal';
+import PlannedComparisonPanel from './PlannedComparisonPanel';
 function QuickButton({ type, disabled, color, onQuick, onLong, onMove }: {
     type: ActivityType;
     disabled: boolean;
@@ -88,8 +93,57 @@ export default function TimeWheelPage() {
     const categories = useQuery({ queryKey: ['timewheel', 'categories'], queryFn: () => timewheelApi.categories(true), staleTime: 30_000 });
     const [start, end] = dayRange(day);
     const records = useQuery({ queryKey: ['timewheel', 'records', day], queryFn: async () => ({ ...await timewheelApi.records(start, end), day }), refetchInterval: 30000, staleTime: 30_000, placeholderData: keepPreviousData });
+    const data = records.data;
+    const displayDay = data?.day ?? day;
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    const [calendarStart, calendarEnd] = dayRange(displayDay);
+    const sources = useQuery({ queryKey: ['calendar', 'sources'], queryFn: calendarApi.calendars });
+    const calendarEvents = useQuery({ queryKey: ['calendar', 'events', toWholeSecondIso(calendarStart), toWholeSecondIso(calendarEnd), tz], queryFn: () => calendarApi.events({ from: toWholeSecondIso(calendarStart), to: toWholeSecondIso(calendarEnd), tz }) });
+    const comparison = useQuery({ queryKey: ['calendar', 'comparison', displayDay, tz], queryFn: () => calendarApi.comparison({ date: displayDay, tz }), refetchInterval: 30_000 });
+    const [editor, setEditor] = useState<{ item?: CalendarOccurrence; scope?: EventScope; prefill: EventPrefill } | null>(null);
+    const [detail, setDetail] = useState<CalendarOccurrence | null>(null);
+    const [scopeAction, setScopeAction] = useState<{ kind: 'edit' | 'delete'; item: CalendarOccurrence } | null>(null);
+    const [deleting, setDeleting] = useState<CalendarOccurrence | null>(null);
+    const [calendarBusy, setCalendarBusy] = useState(false), calendarLock = useRef(false);
+    const [calendarError, setCalendarError] = useState('');
+    const writable = sources.data?.some(source => source.source_type === 'local' && !source.read_only) ?? false;
+    const scheduleLocked = calendarBusy || busy || !!backfill || !!confirm || records.isPlaceholderData;
+    const { todayList, highlight } = upcomingAndTodayEvents(calendarEvents.data?.occurrences ?? [], displayDay, now, tz);
+    const scheduleTime = (item: CalendarOccurrence) => item.is_all_day ? '全天' : `${clock(item.start_at!)}–${clock(item.end_at!)}`;
+    function openPlanned(item: CalendarOccurrence) {
+        if (scheduleLocked) return;
+        setCalendarError('');
+        if (item.read_only) setDetail(item);
+        else if (item.is_recurring) setScopeAction({ kind: 'edit', item });
+        else setEditor({ item, prefill: {} });
+    }
+    function createPlanned(prefill = { startMin: 540, endMin: 600 }) {
+        if (!writable || scheduleLocked) return;
+        setCalendarError('');
+        setEditor({ prefill: { is_all_day: false, ...computeRescheduledRange({ targetDay: displayDay, ...prefill, timeZone: tz }) } });
+    }
+    async function mutateCalendar(action: () => Promise<unknown>, done: () => void) {
+        if (calendarLock.current) return;
+        calendarLock.current = true; setCalendarBusy(true); setCalendarError('');
+        try { await action(); await queryClient.invalidateQueries({ queryKey: ['calendar'] }); done(); }
+        catch (error) { setCalendarError(calendarFailure(error)); }
+        finally { calendarLock.current = false; setCalendarBusy(false); }
+    }
+    function savePlanned(patch: CalendarEventCreateInput, recurrenceModified: boolean) {
+        if (!editor) return;
+        const { calendar_id, event_timezone, ...update } = patch;
+        const { item, scope } = editor;
+        void mutateCalendar(() => item ? calendarApi.updateEvent(item.event_id, buildUpdatePayload({ item, scope, patch: update, recurrenceModified })) : calendarApi.createEvent(patch), () => setEditor(null));
+    }
+    function requestDeletePlanned(item: CalendarOccurrence) {
+        setCalendarError('');
+        if (item.is_recurring) setScopeAction({ kind: 'delete', item }); else setDeleting(item);
+    }
+    function removePlanned(item: CalendarOccurrence, scope?: EventScope) {
+        void mutateCalendar(() => calendarApi.deleteEvent(item.event_id, item.is_recurring ? { scope, occurrence_date: item.occurrence_date } : {}), () => { setEditor(null); setScopeAction(null); setDeleting(null); });
+    }
     useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
-    async function refresh() { await queryClient.invalidateQueries({ queryKey: ['timewheel'] }); }
+    async function refresh() { await Promise.all([queryClient.invalidateQueries({ queryKey: ['timewheel'] }), queryClient.invalidateQueries({ queryKey: ['calendar', 'comparison'] })]); }
     async function run(fn: () => Promise<unknown>) { if (lock.current)
         return; lock.current = true; setBusy(true); setMessage(''); setFailed(false); try {
         const result = await fn();
@@ -130,15 +184,16 @@ export default function TimeWheelPage() {
         throw e;
     } }); }
     function moveDay(delta: number) { const d = new Date(day + 'T12:00:00'); d.setDate(d.getDate() + delta); setDay(localDate(d)); }
-    const data = records.data;
-    const displayDay = data?.day ?? day;
     const total = splitDay(data?.records ?? [], displayDay, data?.first_record_start_at ?? null, now).filter(s => s.record && !s.record.is_unrecorded).reduce((n, s) => n + s.end - s.start, 0);
     const unrecorded = { id: 'unrecorded', name: '未记录' } as ActivityType;
     return <section className="timewheel-page"><TimeWheelHeader description="我已经做了什么" controls={<div className="date-navigation"><button aria-label="上一天" onClick={() => moveDay(-1)}><ChevronLeft size={18}/></button><label className="date-label"><span className="sr-only">选择日期</span><input type="date" className="font-mono-time" value={day} onChange={e => { if (e.target.value)
         setDay(e.target.value); }}/></label><button aria-label="下一天" disabled={day >= localDate()} onClick={() => moveDay(1)}><ChevronRight size={18}/></button><button onClick={() => setDay(localDate())}>今天</button></div>}/>
  {(categories.error || records.error) && <LoadError error={categories.error ?? records.error!} retry={() => { void categories.refetch(); void records.refetch(); }}/>}
+ {sources.error && <LoadError error={sources.error} retry={() => void sources.refetch()}/>}
+ {calendarEvents.error && <LoadError error={calendarEvents.error} retry={() => void calendarEvents.refetch()}/>}
+ {calendarError && !editor && !scopeAction && !deleting && <p className="feedback error" role="alert">{calendarError}</p>}
 
- {data && categories.data ? <><div className="timewheel-layout"><div><TimeWheelSvg day={displayDay} now={now} records={data.records} categories={categories.data} anchor={data.first_record_start_at} disabled={busy || !!confirm || records.isPlaceholderData} backfill={backfill ?? undefined} onBackfillEnd={(ms, commit) => { if (commit)
+ {data && categories.data ? <><div className="timewheel-layout"><div><TimeWheelSvg day={displayDay} now={now} records={data.records} categories={categories.data} anchor={data.first_record_start_at} disabled={busy || calendarBusy || !!confirm || records.isPlaceholderData} plannedOccurrences={calendarEvents.data?.occurrences} onSelectPlanned={openPlanned} onCreatePlanned={writable ? createPlanned : undefined} backfill={backfill ?? undefined} onBackfillEnd={(ms, commit) => { if (commit)
         void submitBackfill(ms);
     else
         setBackfill(b => b ? { ...b, end: ms } : null); }} onSelect={s => { if (s.record) {
@@ -146,13 +201,23 @@ export default function TimeWheelPage() {
         return;
     } void run(async () => { if (!data.first_record_start_at)
         return false; const all = await timewheelApi.records(Date.parse(data.first_record_start_at), Date.now()); const rows = all.records.sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at)); const previous = rows.filter(r => Date.parse(r.end_at) <= s.start).at(-1); const next = rows.find(r => Date.parse(r.start_at) >= s.end); setModal({ start: previous ? Date.parse(previous.end_at) : Date.parse(data.first_record_start_at!), end: next ? Math.min(Date.parse(next.start_at), Date.now()) : Date.now() }); return false; }); }} onBoundary={b => void adjust(b)}/><p className="day-total">当天已记录 <span className="font-mono-time">{duration(total)}</span></p></div>
- <div className="quick-panel"><h2>记录活动</h2><p className="hint">单击记录 · 原地长按补录 · 拖动手柄排序</p>{types.length === 0 && <p>还没有活动，先到<Link to="/settings">设置</Link>添加一个。</p>}<div className="quick-grid">{[...types, unrecorded].map(t => <QuickButton key={t.id} type={t} disabled={busy || !!backfill || !!confirm || records.isPlaceholderData} color={t.id === 'unrecorded' ? '#B6B7BA' : colorFor(t)} onQuick={() => void run(() => t.id === 'unrecorded' ? timewheelApi.markUnrecorded() : timewheelApi.quick(t.id))} onLong={() => begin(t.id === 'unrecorded' ? undefined : t)} onMove={(id, target) => { const order = types.map(t => t.id); const from = order.indexOf(id), to = order.indexOf(target); if (from < 0 || to < 0)
+ <div className="quick-panel">
+ {highlight && <button className="schedule-highlight" disabled={scheduleLocked} onClick={() => openPlanned(highlight.occurrence)}><span className="schedule-highlight-heading"><span><Bell size={15}/>{highlight.mode === 'upcoming' ? '即将开始' : '进行中'}</span><span>{highlight.minutes} 分钟{highlight.mode === 'upcoming' ? '后开始' : '后结束'}</span></span><strong>{highlight.occurrence.title}</strong><small>{scheduleTime(highlight.occurrence)} · {highlight.occurrence.calendar_name}</small></button>}
+ <h2>记录活动</h2><p className="hint">单击记录 · 原地长按补录 · 拖动手柄排序</p>{types.length === 0 && <p>还没有活动，先到<Link to="/settings">设置</Link>添加一个。</p>}<div className="quick-grid">{[...types, unrecorded].map(t => <QuickButton key={t.id} type={t} disabled={busy || !!backfill || !!confirm || records.isPlaceholderData} color={t.id === 'unrecorded' ? '#B6B7BA' : colorFor(t)} onQuick={() => void run(() => t.id === 'unrecorded' ? timewheelApi.markUnrecorded() : timewheelApi.quick(t.id))} onLong={() => begin(t.id === 'unrecorded' ? undefined : t)} onMove={(id, target) => { const order = types.map(t => t.id); const from = order.indexOf(id), to = order.indexOf(target); if (from < 0 || to < 0)
         return; order.splice(to, 0, ...order.splice(from, 1)); void run(() => timewheelApi.displayOrder(order.map((id, display_order) => ({ id, display_order })))); }}/>)}</div><p className="hint">键盘 Enter 记录，Shift + Enter 补录。</p>
  {backfill && <div className="backfill-panel"><h3>补录 · {backfill.name}</h3><p className="font-mono-time">固定起点 {localInput(backfill.start).replace('T', ' ')}</p><p className="hint">拖动圆盘结束线并松手保存，或切换日期选择跨日终点。</p><label>结束日期与时间<input type="datetime-local" step="1" min={localInput(backfill.start)} max={localInput(now)} value={localInput(backfill.end)} onChange={e => { const ms = Date.parse(e.target.value); if (Number.isFinite(ms))
         setBackfill({ ...backfill, end: Math.max(backfill.start, Math.min(now, ms)) }); }}/></label><div className="actions"><button disabled={busy || backfill.end <= backfill.start} onClick={() => void submitBackfill(backfill.end)}>确认补录</button><button onClick={() => setBackfill(null)}>取消</button></div></div>}
- {busy && <p role="status">正在保存…</p>}{message && <p role={failed ? 'alert' : 'status'} className={'feedback' + (failed ? ' error' : '')}>{message}</p>}</div></div>
+ {busy && <p role="status">正在保存…</p>}{message && <p role={failed ? 'alert' : 'status'} className={'feedback' + (failed ? ' error' : '')}>{message}</p>}
+ <section className="wheel-schedules" aria-labelledby="wheel-schedules-title"><header><h2 id="wheel-schedules-title">{displayDay === localDate(new Date(now)) ? '今日日程' : '当日日程'}</h2><button disabled={!writable || scheduleLocked} onClick={() => createPlanned()}>+ 添加日程</button></header>
+ {calendarEvents.isPending ? <p className="schedule-empty" role="status">正在读取日程…</p> : todayList.length === 0 ? <p className="schedule-empty">{calendarEvents.error ? '日程暂时无法显示，请重试。' : '当天还没有日程。'}</p> : <ul className="wheel-schedule-list">{todayList.map(item => <li key={occurrenceKey(item)}><button disabled={scheduleLocked} onClick={() => openPlanned(item)}><i className="schedule-color-bar" style={{ background: item.color }}/><span><time>{scheduleTime(item)}</time><strong>{item.title}</strong><small>{item.calendar_name}{item.read_only && ' · 只读'}</small></span><ChevronRight size={16}/></button></li>)}</ul>}
+ </section></div></div>
+ <PlannedComparisonPanel data={comparison.data} pending={comparison.isPending} error={comparison.error} onRetry={() => void comparison.refetch()}/>
  {modal && <RecordModal record={modal.record} start={modal.record ? Date.parse(modal.record.start_at) : modal.start} end={modal.record ? Date.parse(modal.record.end_at) : modal.end} categories={categories.data} onClose={() => setModal(null)} onSaved={refresh}/>}
  {confirm && <SqueezeDialog label={(() => { const r = data.records.find(r => r.id === confirm.confirm_delete_record_id); return r ? `${localInput(r.start_at).replace('T', ' ')} 至 ${localInput(r.end_at).replace('T', ' ')}` : '被挤掉的相邻记录'; })()} onCancel={() => { setConfirm(null); setMessage('已取消，边界未保存'); }} onConfirm={() => { const b = confirm; setConfirm(null); void adjust(b); }}/>}
  </> : <div className="timewheel-loading" role="status">{categories.error || records.error ? '时间轮暂时无法显示，请重试。' : '正在读取时间轮…'}</div>}
+ {editor && <EventModal key={editor.item ? occurrenceKey(editor.item) + ':' + (editor.scope ?? '') : 'create'} {...editor} sources={sources.data ?? []} busy={calendarBusy} failure={calendarError} onSave={savePlanned} onDelete={requestDeletePlanned} onClose={() => setEditor(null)}/>}
+ {detail && <ReadOnlyDetailModal item={detail} onClose={() => setDetail(null)}/>}
+ {scopeAction && <RecurrenceScopeDialog item={scopeAction.item} action={scopeAction.kind === 'edit' ? '编辑' : '删除'} busy={calendarBusy} failure={calendarError} onChoose={scope => { if (scopeAction.kind === 'delete') removePlanned(scopeAction.item, scope); else { setEditor({ item: scopeAction.item, scope, prefill: {} }); setScopeAction(null); } }} onClose={() => setScopeAction(null)}/>}
+ {deleting && <CalendarDialog title="删除日程" busy={calendarBusy} onClose={() => setDeleting(null)}><p>确认删除「{deleting.title}」？</p>{calendarError && <p role="alert" className="feedback error">{calendarError}</p>}<div className="actions"><button className="danger" disabled={calendarBusy} onClick={() => removePlanned(deleting)}>确认删除</button><button disabled={calendarBusy} onClick={() => setDeleting(null)}>取消</button></div></CalendarDialog>}
  </section>;
 }

@@ -2,8 +2,9 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, Query, Response
 from app.api.deps import database, data_identity, sync_after_commit
 from app.schemas.calendar import (CalendarOut, CalendarUpdate, CalendarEventCreate,
-    CalendarEventUpdate, CalendarEventsResponse, LocalDate, Scope, Timezone)
+    CalendarEventUpdate, CalendarEventsResponse, CalendarComparisonResponse, LocalDate, Scope, Timezone)
 from app.services import calendar_service as service
+from app.services import calendar_comparison
 
 router = APIRouter(prefix='/calendar', tags=['calendar'])
 
@@ -30,6 +31,15 @@ def events(from_dt: datetime = Query(alias='from'), to_dt: datetime = Query(alia
 @router.get('/events/{event_id}')
 def event(event_id: str, identity=Depends(data_identity), db=Depends(database)):
     return service.get_event(db, identity.user.id, event_id)
+
+
+@router.get('/comparison', response_model=CalendarComparisonResponse)
+def comparison(date: LocalDate | None = None, from_date: LocalDate | None = None,
+               to_date: LocalDate | None = None, tz: Timezone | None = None,
+               calendar_id: str | None = None,
+               identity=Depends(data_identity), db=Depends(database)):
+    return calendar_comparison.compare_planned_and_actual(db, identity.user.id,
+        target_date=date, from_date=from_date, to_date=to_date, tz=tz, calendar_id=calendar_id)
 
 
 @router.post('/events', status_code=201, dependencies=[sync_after_commit('calendar', 'calendar.event_created')])

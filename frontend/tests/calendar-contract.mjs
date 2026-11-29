@@ -13,8 +13,13 @@ const create = { title: '日程', start_at: '2026-11-23T01:00:00Z', end_at: '202
 const update = { title: '修改', scope: 'single', occurrence_date: '2026-11-23' };
 const params = { from: '2026-11-23T00:00:00Z', to: '2026-11-30T00:00:00Z', tz: 'Asia/Hong_Kong', calendar_id: id, include_unselected: false };
 const scope = { scope: 'this_and_following', occurrence_date: '2026-11-23' };
+const comparisonParams = { from_date: '2026-11-23', to_date: '2026-11-29', tz: 'Asia/Hong_Kong', calendar_id: id };
 for (const [call, path, method, body, result] of [
  [() => calendarApi.calendars(), '/calendar/calendars', 'GET', undefined, [item]],
+ [() => calendarApi.comparison(), '/calendar/comparison', 'GET', undefined, { days: [] }],
+ [() => calendarApi.comparison({ date: '2026-11-23', tz: 'Asia/Hong_Kong' }), '/calendar/comparison?' + new URLSearchParams({ date: '2026-11-23', tz: 'Asia/Hong_Kong' }), 'GET', undefined, { days: [] }],
+ [() => calendarApi.comparison(comparisonParams), '/calendar/comparison?' + new URLSearchParams(comparisonParams), 'GET', undefined, { days: [] }],
+ [() => calendarApi.comparison({ date: '2026-11-23', tz: null, calendar_id: null, from_date: undefined, to_date: undefined }), '/calendar/comparison?date=2026-11-23', 'GET', undefined, { days: [] }],
  [() => calendarApi.updateCalendar(id, { is_selected: false }), '/calendar/calendars/' + encoded, 'PATCH', { is_selected: false }, item],
  [() => calendarApi.events(params), '/calendar/events?' + new URLSearchParams(Object.entries(params).map(([k,v]) => [k,String(v)])), 'GET', undefined, { occurrences: [] }],
  [() => calendarApi.events({ from: params.from, to: params.to, tz: null, calendar_id: undefined, include_unselected: null }), '/calendar/events?' + new URLSearchParams({ from: params.from, to: params.to }), 'GET', undefined, { occurrences: [] }],
@@ -72,4 +77,4 @@ assert.deepEqual(daysWith({ ...timed, display_from_at: '2026-11-23T16:00:00Z' },
 assert.deepEqual(daysWith({ ...timed, display_from_at: timed.end_at },'UTC'), []);
 assert.deepEqual(daysWith({ ...allDay, display_from_date: '2026-11-24' },'UTC'), ['2026-11-24']);
 assert.deepEqual(daysWith({ ...allDay, start_date: '2026-11-21', end_date: '2026-12-01' },'UTC'), week.days);
-console.log('Calendar contracts passed: 7 endpoints, encoding, queries, bodies, 204, failures, week bounds and occurrence visibility.');
+console.log('Calendar contracts passed: 8 endpoints, comparison date/range/optional queries, encoding, bodies, 204, failures, week bounds and occurrence visibility.');

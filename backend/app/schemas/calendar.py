@@ -218,3 +218,78 @@ class CalendarEventsResponse(BaseModel):
     range_start: str
     range_end: str
     timezone: str
+
+
+class ComparisonActivityBreakdown(BaseModel):
+    activity_type_id: str
+    activity_type_name: str
+    category_id: str
+    category_name: str
+    color: str
+    seconds: int
+
+
+class ComparisonTimedItem(BaseModel):
+    event_id: str
+    occurrence_date: str
+    title: str
+    calendar_id: str
+    calendar_name: str
+    color: str
+    read_only: bool
+    is_recurring: bool
+    start_at: str
+    end_at: str
+    clipped_start_at: str
+    clipped_end_at: str
+    planned_seconds: int
+    elapsed_seconds: int
+    recorded_during_seconds: int
+    unrecorded_during_seconds: int
+    status: Literal['upcoming', 'in_progress', 'completed_recorded', 'completed_unrecorded']
+    breakdown: list[ComparisonActivityBreakdown]
+
+
+class ComparisonAllDayItem(BaseModel):
+    event_id: str
+    occurrence_date: str
+    title: str
+    calendar_id: str
+    calendar_name: str
+    color: str
+    read_only: bool
+    is_recurring: bool
+    start_date: str
+    end_date: str
+
+
+class ComparisonSummary(BaseModel):
+    planned_event_count: int
+    all_day_event_count: int
+    planned_seconds: int
+    actual_recorded_seconds: int
+    overlap_recorded_seconds: int
+    unplanned_actual_seconds: int
+    elapsed_planned_seconds: int
+    coverage_ratio: float | None
+
+
+class ComparisonDay(BaseModel):
+    date: str
+    planned_seconds: int
+    actual_recorded_seconds: int
+    overlap_recorded_seconds: int
+    unplanned_actual_seconds: int
+    elapsed_planned_seconds: int
+    coverage_ratio: float | None
+    all_day_events: list[ComparisonAllDayItem]
+    timed_items: list[ComparisonTimedItem]
+
+
+class CalendarComparisonResponse(BaseModel):
+    from_date: str
+    to_date: str
+    tz: str
+    server_now: str
+    summary: ComparisonSummary
+    days: list[ComparisonDay]

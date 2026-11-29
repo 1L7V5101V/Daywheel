@@ -20,12 +20,13 @@ export function CalendarDialog({ title, onClose, busy = false, children }: { tit
  </dialog>;
 }
 
-export function RecurrenceScopeDialog({ item, action, busy, onChoose, onClose }: {
- item: CalendarOccurrence; action: string; busy?: boolean; onChoose: (scope: EventScope) => void; onClose: () => void;
+export function RecurrenceScopeDialog({ item, action, busy, failure, onChoose, onClose }: {
+ item: CalendarOccurrence; action: string; busy?: boolean; failure?: string; onChoose: (scope: EventScope) => void; onClose: () => void;
 }) {
  return <CalendarDialog title={`${action}重复日程`} onClose={onClose} busy={busy}>
   <p>{item.title}<br/><time dateTime={item.occurrence_date}>{item.occurrence_date}</time> · 请选择{action}范围</p>
   <p className="muted">仅此次只影响选中的场次。此次及以后会同时调整后续日程，之前的日程保留。</p>
+  {failure && <p role="alert" className="feedback error">{failure}</p>}
   <div className="actions"><button disabled={busy} onClick={() => onChoose('single')}>仅此次</button><button disabled={busy} onClick={() => onChoose('this_and_following')}>此次及以后</button><button disabled={busy} onClick={onClose}>取消</button></div>
  </CalendarDialog>;
 }

@@ -1,6 +1,58 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Planned ring and daily schedule overview share the existing Morandi palette. */
+.planned-ring-background{fill:var(--surface);stroke:var(--line);stroke-width:.7;cursor:pointer}
+.planned-ring-background:hover{fill:var(--hover)}
+.planned-ring-arc{fill-opacity:.72;cursor:pointer;transition:fill-opacity .15s}
+.planned-ring-arc:hover,.planned-ring-arc:focus-visible{fill-opacity:1;outline:none;stroke:var(--focus);stroke-width:1.5}
+.wheel-detail{overflow-wrap:anywhere}
+.schedule-highlight{display:flex;flex-direction:column;align-items:stretch;text-align:left;width:100%;gap:10px;padding:18px;margin-bottom:28px;background:var(--hover);border-color:transparent}
+.schedule-highlight-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;color:var(--muted);font-size:12px}
+.schedule-highlight-heading>span:first-child{display:inline-flex;align-items:center;gap:7px}
+.schedule-highlight-heading>span:last-child{color:var(--danger);white-space:nowrap}
+.schedule-highlight strong{font-size:20px;font-weight:600;overflow-wrap:anywhere}
+.schedule-highlight small{color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.wheel-schedules{margin-top:30px;padding-top:24px;border-top:1px solid var(--line)}
+.wheel-schedules>header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.wheel-schedules>header h2{margin:0;font-size:17px}
+.wheel-schedules>header button{font-size:13px;padding:8px;border-color:transparent;background:transparent;flex-shrink:0}
+.wheel-schedule-list,.comparison-events{list-style:none;margin:0;padding:0}
+.wheel-schedule-list li+li{margin-top:6px}
+.wheel-schedule-list button{width:100%;display:flex;justify-content:flex-start;text-align:left;gap:14px;border:0;background:transparent;padding:10px 6px}
+.wheel-schedule-list button:hover{background:var(--hover)}
+.schedule-color-bar{display:block;align-self:stretch;width:3px;border-radius:2px;flex-shrink:0}
+.wheel-schedule-list button>span{display:grid;gap:5px;min-width:0;flex:1;overflow-wrap:anywhere}
+.wheel-schedule-list time,.wheel-schedule-list small{font-size:12px;color:var(--muted)}
+.wheel-schedule-list strong{font-size:14px;font-weight:500}
+.wheel-schedule-list svg{flex-shrink:0;color:var(--muted)}
+.schedule-empty{padding:24px 0;color:var(--muted);font-size:14px}
+.planned-comparison{margin-top:40px;padding-top:30px;border-top:1px solid var(--line)}
+.comparison-heading h2{font-size:20px;margin-bottom:10px}
+.comparison-heading p{max-width:70ch}
+.comparison-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:24px}
+.comparison-summary>div{padding:18px 16px;border:1px solid var(--line);border-radius:6px;background:var(--surface);min-width:0}
+.comparison-summary span{display:block;color:var(--muted);font-size:12px;margin-bottom:12px}
+.comparison-summary strong{display:block;font-size:clamp(17px,1.6vw,22px);font-weight:500;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.comparison-note{margin-top:14px;max-width:75ch}
+.comparison-all-day,.comparison-breakdown{display:flex;flex-wrap:wrap;gap:8px}
+.comparison-all-day{margin-top:22px}
+.comparison-pill{display:inline-flex;align-items:center;gap:7px;max-width:100%;padding:5px 9px;border:1px solid var(--line);border-radius:4px;font-size:12px;color:var(--muted)}
+.comparison-pill>span{min-width:0;overflow-wrap:anywhere}
+.comparison-event{padding:24px 0;border-bottom:1px solid var(--line)}
+.comparison-event:last-child{border-bottom:0}
+.comparison-event-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:8px}
+.comparison-event-heading h3{min-width:0;overflow-wrap:anywhere;font-size:15px}
+.comparison-status{flex-shrink:0;padding:3px 8px;border:1px solid var(--line);border-radius:4px;font-size:12px;color:var(--muted)}
+.comparison-status.status-in_progress{border-color:var(--focus);color:var(--focus)}
+.comparison-status.status-completed_unrecorded{color:var(--danger)}
+.comparison-event>p{overflow-wrap:anywhere}
+.comparison-coverage{height:7px;margin:16px 0 10px;background:var(--hover);border-radius:3px;overflow:hidden}
+.comparison-coverage>span{display:block;height:100%}
+.comparison-durations{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.comparison-breakdown{margin-top:12px}
+@media(max-width:640px){.comparison-summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.comparison-summary>div{padding:16px 12px}.planned-comparison{margin-top:28px;padding-top:26px}.comparison-event-heading{gap:10px}.schedule-highlight{padding:16px}.schedule-highlight-heading{flex-wrap:wrap}.wheel-schedules>header{gap:8px}}
 :root{--bg:#F7F7F4;--surface:#fcfcfa;--text:#292929;--muted:#686963;--line:#ddded7;--hover:#eeeee8;--blue:#A3B8D1;--green:#9CB7A0;--purple:#B9A6CE;--pink:#D8A5AC;--orange:#D9B58B;--gray:#B6B7BA;--danger:#963d43;--focus:#4b667e;font-family:'PingFang SC','Noto Sans SC','Microsoft YaHei',sans-serif;color:var(--text);background:var(--bg);font-synthesis:none;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased}
 html{scrollbar-gutter:stable}
 html.dark{--bg:#242523;--surface:#2b2c29;--text:#ecece5;--muted:#b5b6ac;--line:#484a43;--hover:#353730;--danger:#edabb1;--focus:#A3B8D1}

@@ -38,6 +38,34 @@ export interface CalendarEventDetail {
  display_from_at: string | null; display_from_date: string | null; created_at: string; updated_at: string; deleted_at: string | null; version: number;
 }
 export interface CalendarEventsParams { from: string; to: string; tz?: string | null; calendar_id?: string | null; include_unselected?: boolean | null }
+export interface ComparisonActivityBreakdown {
+ activity_type_id: string; activity_type_name: string; category_id: string; category_name: string; color: string; seconds: number;
+}
+export interface ComparisonTimedItem {
+ event_id: string; occurrence_date: string; title: string; calendar_id: string; calendar_name: string; color: string;
+ read_only: boolean; is_recurring: boolean; start_at: string; end_at: string; clipped_start_at: string; clipped_end_at: string;
+ planned_seconds: number; elapsed_seconds: number; recorded_during_seconds: number; unrecorded_during_seconds: number;
+ status: 'upcoming' | 'in_progress' | 'completed_recorded' | 'completed_unrecorded'; breakdown: ComparisonActivityBreakdown[];
+}
+export interface ComparisonAllDayItem {
+ event_id: string; occurrence_date: string; title: string; calendar_id: string; calendar_name: string; color: string;
+ read_only: boolean; is_recurring: boolean; start_date: string; end_date: string;
+}
+export interface ComparisonSummary {
+ planned_event_count: number; all_day_event_count: number; planned_seconds: number; actual_recorded_seconds: number;
+ overlap_recorded_seconds: number; unplanned_actual_seconds: number; elapsed_planned_seconds: number; coverage_ratio: number | null;
+}
+export interface ComparisonDay {
+ date: string; planned_seconds: number; actual_recorded_seconds: number; overlap_recorded_seconds: number;
+ unplanned_actual_seconds: number; elapsed_planned_seconds: number; coverage_ratio: number | null;
+ all_day_events: ComparisonAllDayItem[]; timed_items: ComparisonTimedItem[];
+}
+export interface CalendarComparisonResponse {
+ from_date: string; to_date: string; tz: string; server_now: string; summary: ComparisonSummary; days: ComparisonDay[];
+}
+export interface CalendarComparisonParams {
+ date?: string; from_date?: string; to_date?: string; tz?: string | null; calendar_id?: string | null;
+}
 function query(params: object): string {
  const search = new URLSearchParams();
  for (const [key, value] of Object.entries(params)) if (value != null) search.set(key, String(value));
@@ -48,6 +76,7 @@ export const calendarApi = {
  calendars: () => http<CalendarSource[]>('/calendar/calendars'),
  updateCalendar: (id: string, body: CalendarUpdateInput) => http<CalendarSource>('/calendar/calendars/' + encodeURIComponent(id), 'PATCH', body),
  events: (params: CalendarEventsParams) => http<CalendarEventsResponse>('/calendar/events' + query(params)),
+ comparison: (params: CalendarComparisonParams = {}) => http<CalendarComparisonResponse>('/calendar/comparison' + query(params)),
  event: (id: string) => http<CalendarEventDetail>(eventPath(id)),
  createEvent: (body: CalendarEventCreateInput) => http<CalendarEventDetail>('/calendar/events', 'POST', body),
  updateEvent: (id: string, body: CalendarEventUpdateInput) => http<CalendarEventDetail>(eventPath(id), 'PATCH', body),
