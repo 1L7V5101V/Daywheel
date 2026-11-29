@@ -11,12 +11,20 @@ class Settings(BaseSettings):
     vapid_subject: str = "mailto:admin@daywheel.local"
     scheduler_enabled: bool = True
     scheduler_interval_seconds: int = 60
+    google_client_id: str | None = None
+    google_client_secret: str | None = None
+    google_redirect_uri: str | None = None
+    google_sync_interval_seconds: int = 300
     cookie_secure: bool = True
     admin_username: str | None = None
     admin_password: str | None = None
     primary_timezone: str = "UTC"
     failed_login_threshold: int = 5
     lockout_duration_seconds: int = 900
+
+    @property
+    def google_oauth_configured(self) -> bool:
+        return bool(self.google_client_id and self.google_client_secret and self.google_redirect_uri)
 
     @field_validator("primary_timezone")
     @classmethod
@@ -35,4 +43,6 @@ class Settings(BaseSettings):
             raise ValueError("Lockout settings must be positive")
         if self.scheduler_interval_seconds < 1:
             raise ValueError("Scheduler interval must be positive")
+        if self.google_sync_interval_seconds < 10:
+            raise ValueError("Google sync interval must be at least 10 seconds")
         return self

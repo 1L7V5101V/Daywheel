@@ -7,7 +7,7 @@ export interface CalendarSource {
  external_id: string | null; external_summary: string | null; is_google_primary: boolean;
  created_at: string; updated_at: string; version: number;
 }
-export interface CalendarUpdateInput { name?: string; color?: string; is_selected?: boolean }
+export interface CalendarUpdateInput { name?: string; color?: string; is_selected?: boolean; device_timezone?: string }
 export interface RecurrenceRule {
  freq: 'daily' | 'weekly' | 'monthly' | 'yearly'; interval: number;
  end_type: 'never' | 'until' | 'count'; until_date?: string | null; count?: number | null;
@@ -74,6 +74,24 @@ export interface CalendarComparisonResponse {
 export interface CalendarComparisonParams {
  date?: string; from_date?: string; to_date?: string; tz?: string | null; calendar_id?: string | null;
 }
+export interface GoogleCalendarStatusItem {
+ id: string; name: string; color: string; external_id: string;
+ is_google_primary: boolean; is_selected: boolean; sync_status: 'idle' | 'syncing' | 'error';
+ last_synced_at: string | null; last_success_at: string | null; last_error: string | null;
+}
+export interface GoogleStatusResponse {
+ configured: boolean; connected: boolean; account_email: string | null;
+ connected_at: string | null; disconnected_at: string | null; sync_timezone: string | null;
+ calendars: GoogleCalendarStatusItem[];
+}
+export interface GoogleAuthUrlResponse { auth_url: string; state: string }
+export interface GoogleSyncResponse { synced_calendars: number; failed_calendars: number; status: GoogleStatusResponse }
+export const googleCalendarApi = {
+ status: () => http<GoogleStatusResponse>('/calendar/google/status'),
+ authUrl: (device_timezone?: string) => http<GoogleAuthUrlResponse>('/calendar/google/auth-url', 'POST', device_timezone ? { device_timezone } : {}),
+ sync: () => http<GoogleSyncResponse>('/calendar/google/sync', 'POST'),
+ disconnect: (device_timezone?: string) => http<GoogleStatusResponse>('/calendar/google/disconnect', 'POST', device_timezone ? { device_timezone } : {}),
+};
 function query(params: object): string {
  const search = new URLSearchParams();
  for (const [key, value] of Object.entries(params)) if (value != null) search.set(key, String(value));
@@ -94,6 +112,7 @@ export const calendarApi = {
 };
 export function calendarFailure(error: unknown): string {
  if (error instanceof ApiError) {
+  if (error.detail?.code === 'GOOGLE_OAUTH_NOT_CONFIGURED') return '未保存：服务端尚未配置 Google Calendar OAuth 凭据。';
   if (error.detail?.code === 'CALENDAR_READ_ONLY') return '未保存：此日历为只读，无法修改日程。';
   if (error.detail?.code === 'RECURRENCE_SCOPE_REQUIRED') return '未保存：请选择仅此次或此次及以后。';
   if (error.detail?.code === 'REMINDER_NOT_SNOOZABLE') return '未保存：该提醒已取消或已跳过，无法延后。';

@@ -194,3 +194,6 @@ html{scrollbar-gutter:stable}.journal-count.filled{color:var(--bg)}.journal-page
  .calendar-more{font-size:10px;min-height:44px;padding:2px}.calendar-dialog{padding:20px;max-height:90dvh}.calendar-form-pair{grid-template-columns:1fr}
  .calendar-details{grid-template-columns:1fr;gap:4px}.calendar-details dd{margin-bottom:12px}.calendar-fields .actions>button{flex:1;min-width:100px}
 }
+
+.google-calendar-panel code{overflow-wrap:anywhere}.google-connection-note{margin:16px 0}.google-account{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 18px;margin:0 0 20px;font-size:14px}.google-account dt{color:var(--muted)}.google-account dd{margin:0;overflow-wrap:anywhere}.google-calendar-toggle{min-height:44px;margin:0;flex-wrap:wrap}.google-calendar-name{min-width:0;overflow-wrap:anywhere}.google-calendar-list li>div{width:100%}.google-calendar-list .google-calendar-error,.google-calendar-error .badge{color:var(--danger)}
+@media(max-width:640px){.google-account{grid-template-columns:1fr;gap:6px}.google-account dd+dt{margin-top:10px}}

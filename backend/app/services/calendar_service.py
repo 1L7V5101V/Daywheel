@@ -79,8 +79,13 @@ def list_calendars(db, user_id):
 def update_calendar(db, user_id, calendar_id, body):
     row = calendar_row(db, user_id, calendar_id)
     changes = body.model_dump(exclude_unset=True)
+    device_timezone = changes.pop('device_timezone', None)
+    selection_changed = 'is_selected' in changes and bool(row.is_selected) != changes['is_selected']
     if row.source_type == 'google' and set(changes) - {'is_selected'}:
         fail('CALENDAR_READ_ONLY', 'Only selection can be changed for Google calendars', 403)
+    if row.source_type == 'google' and selection_changed:
+        from app.services.google_calendar_service import apply_google_calendar_selection
+        apply_google_calendar_selection(db, user_id, row, changes['is_selected'], device_timezone)
     for field, value in changes.items():
         setattr(row, field, value)
     touch(row)

@@ -1,17 +1,18 @@
 # Daywheel
 
-Daywheel 是个人自托管的时间记录与日常管理工具。Phase 01 提供适配桌面和手机浏览器的 Web 界面，数据统一保存在服务器 SQLite 中。
+Daywheel 是个人自托管的时间记录与日常管理工具。Phase 01 与 Phase 02 提供适配桌面和手机浏览器的完整 Web 界面，数据统一保存在服务器 SQLite 中。
 
-## Phase 01 功能
+## 已交付功能（Phase 01 & Phase 02）
 
-- 时间轮：24 小时实际记录、快捷记录、补录、边界编辑、分类管理、月度与年度统计。
-- 待办：新增、完成、恢复、搜索与删除撤销。
-- 身体日志：按日打卡、次数记录、项目管理与统计。
-- 设置：外观、主时区、提醒、设备会话、密码、TOTP 两步验证与个人访问令牌。
-- 数据交换：JSON 全量导出、CSV 分模块导出、冲突预览与确认导入。
-- 开放 API、多设备失效同步、Docker Compose 部署。
+- **时间轮**：24 小时双层圆盘（内圈实际记录、外圈计划日程）、快捷记录、补录、边界编辑、分类管理、月度与年度统计、计划与实际对比。
+- **日历**：周（默认）/ 日 / 月视图、点击与拖选创建、拖拽改期、本地重复日程与作用域编辑/删除、日程提醒与「稍后提醒」、Google Calendar OAuth 单向 `syncToken` 增量同步。
+- **待办**：新增、完成、恢复、搜索与删除撤销。
+- **身体日志**：按日打卡、次数记录、项目管理与统计。
+- **设置**：外观、主时区、提醒、Google Calendar 连接管理、设备会话、密码、TOTP 两步验证与个人访问令牌。
+- **数据交换**：JSON 全量导出、CSV 分模块导出、ICS 日历导出、冲突预览与确认导入。
+- **平台能力**：开放 API、WebSocket 多设备实时同步、Web Push 通知、Docker Compose 部署。
 
-首版 Web 需要联网，保存结果以服务器确认为准。日历模块属于 Phase 02，Windows 客户端与离线操作属于 Phase 03。JSON / CSV 是数据交换功能，首版没有应用内备份系统。
+Web 端需要联网使用，保存结果以服务器确认为准。Windows 透明桌面客户端与离线操作属于 Phase 03。JSON / CSV / ICS 是数据交换功能，应用内不提供自动备份系统。
 
 ## 本地开发
 
@@ -77,6 +78,7 @@ SQLite 文件固定为 `/data/daywheel.db`，保存在 `daywheel_data` 命名卷
 - [开放 API 与 curl 示例](docs/api.md)
 - [产品设计](DESIGN/DESIGN.md)
 - [Phase 01 技术规划与里程碑](docs/plans/phase-01-technical-plan.md)
+- [Phase 02 技术规划与里程碑](docs/plans/phase-02-technical-plan.md)
 - [架构决策](docs/adr/)
 - [术语表](GLOSSARY.md)
 - [后端开发说明](backend/README.md)

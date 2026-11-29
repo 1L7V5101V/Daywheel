@@ -17,6 +17,8 @@ from app.api.v1.todos import router as todos_router
 from app.api.v1.journal import router as journal_router
 from app.api.v1.data import router as data_router
 from app.api.v1.calendar import router as calendar_router
+from app.api.v1.google_calendar import router as google_calendar_router
+from app.services.google_calendar_service import GoogleCalendarClient
 from app.services.seed_service import seed
 from app.services.auth_service import hasher, now_seconds
 from app.models import User
@@ -30,6 +32,8 @@ def create_app(settings: Settings | None = None):
         app.state.engine = make_engine(settings.db_path)
         app.state.challenges = {}
         app.state.import_previews = {}
+        app.state.google_oauth_states = {}
+        app.state.google_client = GoogleCalendarClient()
         stop = asyncio.Event()
         scheduler = None
         try:
@@ -42,7 +46,8 @@ def create_app(settings: Settings | None = None):
                     if db.scalar(select(User.id).limit(1)) is None:
                         seed(db, settings.admin_username, hasher.hash(settings.admin_password), settings.primary_timezone, now_seconds())
             if settings.scheduler_enabled:
-                scheduler = asyncio.create_task(run_scheduler(app.state.engine, app.state.ws_manager, settings.scheduler_interval_seconds, stop))
+                scheduler = asyncio.create_task(run_scheduler(app.state.engine, app.state.ws_manager, settings.scheduler_interval_seconds, stop,
+                    settings=settings, google_client=app.state.google_client))
             yield
         finally:
             stop.set()
@@ -51,6 +56,7 @@ def create_app(settings: Settings | None = None):
             app.state.engine.dispose()
             app.state.challenges.clear()
             app.state.import_previews.clear()
+            app.state.google_oauth_states.clear()
     app = FastAPI(title="Daywheel", lifespan=lifespan)
     app.state.settings = settings
     app.state.ws_manager = ConnectionManager(settings)
@@ -63,6 +69,7 @@ def create_app(settings: Settings | None = None):
     app.include_router(journal_router, prefix="/api/v1")
     app.include_router(data_router, prefix="/api/v1")
     app.include_router(calendar_router, prefix="/api/v1")
+    app.include_router(google_calendar_router, prefix="/api/v1")
     # Short authentication paths also support the standalone initialization page.
     app.include_router(auth_router, include_in_schema=False)
     @app.get("/api/v1/health")

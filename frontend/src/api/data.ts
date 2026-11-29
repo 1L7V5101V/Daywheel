@@ -2,6 +2,7 @@ import { ApiError, http } from './client';
 
 export type DataModule = 'timewheel' | 'todo' | 'journal';
 export type DataFormat = 'json' | 'csv';
+export type ExportFormat = 'json' | 'csv' | 'ics';
 export interface DateRange { from?: string; to?: string }
 export interface ImportSummary { categories: number; types: number; records: number; todos: number; journal_items: number; journal_entries: number }
 export interface ImportConflict { row_index: number; kind: 'activity_record' | 'todo_item' | 'journal_entry'; reason: string; detail: string }
@@ -9,7 +10,7 @@ export interface ImportPreview { preview_token: string; format: DataFormat; is_e
 export interface ImportResult { imported_count: number; skipped_conflict_count: number; summary: ImportSummary }
 export type ImportInput = { format: 'json'; content: string } | { format: 'csv'; module: DataModule; content: string };
 
-export function exportUrl(format: DataFormat, range: DateRange = {}, module: DataModule = 'timewheel') {
+export function exportUrl(format: ExportFormat, range: DateRange = {}, module: DataModule = 'timewheel') {
  const params = new URLSearchParams();
  if (format === 'csv') params.set('module', module);
  if (range.from) params.set('from', range.from);
@@ -17,7 +18,7 @@ export function exportUrl(format: DataFormat, range: DateRange = {}, module: Dat
  return '/api/v1/data/export/' + format + (params.size ? '?' + params : '');
 }
 
-export async function downloadExport(format: DataFormat, range: DateRange = {}, module: DataModule = 'timewheel') {
+export async function downloadExport(format: ExportFormat, range: DateRange = {}, module: DataModule = 'timewheel') {
  let response: Response;
  try { response = await fetch(exportUrl(format, range, module), { credentials: 'include', cache: 'no-store' }); }
  catch { throw new ApiError(0, '无法连接服务器，导出失败，请重试。'); }
@@ -30,7 +31,7 @@ export async function downloadExport(format: DataFormat, range: DateRange = {}, 
  const link = document.createElement('a');
  try {
   link.href = url;
-  link.download = format === 'json' ? 'daywheel-export.json' : `daywheel-${module}.csv`;
+  link.download = format === 'ics' ? 'daywheel-calendar.ics' : format === 'json' ? 'daywheel-export.json' : `daywheel-${module}.csv`;
   document.body.append(link);
   link.click();
  } finally {

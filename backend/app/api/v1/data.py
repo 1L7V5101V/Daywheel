@@ -31,6 +31,17 @@ def date_range(from_date, to_date):
         raise HTTPException(400, 'Dates must use YYYY-MM-DD') from exc
 
 
+@router.get('/export/ics')
+def export_ics(from_date: str | None = Query(None, alias='from'),
+               to_date: str | None = Query(None, alias='to'), calendar_id: str | None = None,
+               include_unselected: bool = False, identity=Depends(data_identity), db=Depends(database)):
+    from app.services.ics_export import export_calendar_ics
+    first, last = date_range(from_date, to_date)
+    return Response(export_calendar_ics(db, identity.user.id, first, last, calendar_id, include_unselected),
+                    media_type='text/calendar; charset=utf-8',
+                    headers={'Content-Disposition': 'attachment; filename="daywheel-calendar.ics"'})
+
+
 @router.get('/export/json')
 def export_json(from_date: str | None = Query(None, alias='from'),
                 to_date: str | None = Query(None, alias='to'),

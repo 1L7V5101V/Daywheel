@@ -12,6 +12,9 @@ assert.equal(exportUrl('json', { to: '2026-11-28' }), '/api/v1/data/export/json?
 for (const module of ['timewheel', 'todo', 'journal']) {
  assert.equal(exportUrl('csv', { from: '2026-11-01', to: '2026-11-28' }, module), `/api/v1/data/export/csv?module=${module}&from=2026-11-01&to=2026-11-28`);
 }
+assert.equal(exportUrl('ics', { from: '2026-11-01', to: '2026-11-30' }), '/api/v1/data/export/ics?from=2026-11-01&to=2026-11-30');
+assert.equal(exportUrl('ics'), '/api/v1/data/export/ics');
+assert.equal(exportUrl('ics', { from: '2026-11-01', to: '2026-11-30' }, 'journal'), '/api/v1/data/export/ics?from=2026-11-01&to=2026-11-30');
 const summary = { categories: 1, types: 2, records: 3, todos: 4, journal_items: 5, journal_entries: 6 };
 const preview = { preview_token: 'opaque-token', format: 'json', is_empty_instance: true, importable_count: 13, conflict_count: 1, summary, conflicts: [{ row_index: 2, kind: 'todo_item', reason: 'duplicate_title', detail: 'todo_items row 2: duplicate_title' }] };
 const result = { imported_count: 12, skipped_conflict_count: 2, summary };
@@ -59,12 +62,13 @@ try {
  URL.createObjectURL = blob => { assert.equal(blob.size, 7); return 'blob:test'; };
  URL.revokeObjectURL = url => { assert.equal(url, 'blob:test'); revoked++; };
  globalThis.setTimeout = callback => { callback(); return 0; };
- for (const [format, module, filename] of [['json', 'timewheel', 'daywheel-export.json'], ...['timewheel', 'todo', 'journal'].map(module => ['csv', module, `daywheel-${module}.csv`])]) {
+ for (const [format, module, filename] of [['json', 'timewheel', 'daywheel-export.json'], ['ics', 'timewheel', 'daywheel-calendar.ics'], ...['timewheel', 'todo', 'journal'].map(module => ['csv', module, `daywheel-${module}.csv`])]) {
   const link = { click() { assert.equal(this.download, filename); assert.equal(this.href, 'blob:test'); clicked++; }, remove() { removed++; } };
   globalThis.document = { createElement: tag => { assert.equal(tag, 'a'); return link; }, body: { append: node => assert.equal(node, link) } };
-  globalThis.fetch = async (url, options) => { assert.equal(url, exportUrl(format, {}, module)); assert.equal(options.credentials, 'include'); return new Response('payload'); };
-  await downloadExport(format, {}, module);
+  const range = format === 'ics' ? { from: '2026-11-01', to: '2026-11-30' } : {};
+  globalThis.fetch = async (url, options) => { assert.equal(url, exportUrl(format, range, module)); assert.equal(options.credentials, 'include'); return new Response('payload'); };
+  await downloadExport(format, range, module);
  }
- assert.equal(clicked, 4); assert.equal(removed, 4); assert.equal(revoked, 4);
+ assert.equal(clicked, 5); assert.equal(removed, 5); assert.equal(revoked, 5);
 } finally { URL.createObjectURL = originalCreate; URL.revokeObjectURL = originalRevoke; globalThis.setTimeout = originalTimeout; }
 console.log('Data exchange contract tests passed');

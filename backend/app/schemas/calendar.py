@@ -99,7 +99,9 @@ class CalendarUpdate(Input):
     color: Color | None = None
     is_selected: bool | None = None
 
-    @field_validator('*')
+    device_timezone: Timezone | None = None
+
+    @field_validator('name', 'color', 'is_selected')
     @classmethod
     def non_null(cls, value):
         if value is None:
@@ -320,3 +322,45 @@ class CalendarComparisonResponse(BaseModel):
     server_now: str
     summary: ComparisonSummary
     days: list[ComparisonDay]
+
+
+class GoogleAuthUrlRequest(Input):
+    device_timezone: Timezone | None = None
+
+
+class GoogleAuthUrlResponse(BaseModel):
+    auth_url: str
+    state: str
+
+
+class GoogleDisconnectRequest(Input):
+    device_timezone: Timezone | None = None
+
+
+class GoogleCalendarStatusItem(BaseModel):
+    id: str
+    name: str
+    color: str
+    external_id: str
+    is_google_primary: bool
+    is_selected: bool
+    sync_status: Literal['idle', 'syncing', 'error']
+    last_synced_at: str | None
+    last_success_at: str | None
+    last_error: str | None
+
+
+class GoogleStatusResponse(BaseModel):
+    configured: bool
+    connected: bool
+    account_email: str | None
+    connected_at: str | None
+    disconnected_at: str | None
+    sync_timezone: str | None
+    calendars: list[GoogleCalendarStatusItem]
+
+
+class GoogleSyncResponse(BaseModel):
+    synced_calendars: int
+    failed_calendars: int
+    status: GoogleStatusResponse

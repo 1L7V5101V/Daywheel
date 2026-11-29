@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { dataApi, downloadExport, type DataFormat, type DataModule, type ImportPreview, type ImportSummary } from '../../api/data';
+import { dataApi, downloadExport, type DataFormat, type DataModule, type ExportFormat, type ImportPreview, type ImportSummary } from '../../api/data';
 import { queryClient } from '../../api/client';
 import { useAction } from '../../components/shared/Feedback';
 
@@ -18,19 +18,22 @@ export default function DataExchangePanel() {
  const [file, setFile] = useState<File | null>(null); const [preview, setPreview] = useState<ImportPreview | null>(null);
  const [result, setResult] = useState('');
  function resetPreview() { setPreview(null); setResult(''); }
- async function exportData(kind: DataFormat) {
+ async function exportData(kind: ExportFormat) {
   if (from && to && from > to) throw new Error('开始日期不能晚于结束日期。');
   await downloadExport(kind, { from, to }, exportModule);
  }
  return <section className="settings-panel">
-  <div className="panel-heading"><h2>数据导入导出</h2><p>使用 JSON 交换完整数据，或用 CSV 交换单个模块的记录。</p></div>
+  <div className="panel-heading"><h2>数据导入导出</h2><p>使用 JSON 交换完整数据，用 CSV 交换单个模块的记录，或用 ICS 导出日历。</p></div>
   <div className="panel-body">
    <fieldset disabled={action.busy}><h3>导出数据</h3>
     <div className="form-grid"><label>开始日期<input type="date" value={from} max={to || undefined} onChange={e => setFrom(e.target.value)}/></label><label>结束日期<input type="date" value={to} min={from || undefined} onChange={e => setTo(e.target.value)}/></label></div>
     <p className="hint">日期按主时区筛选，包含结束日期；留空导出全部。JSON 不包含密码、会话或 API 令牌。</p>
-    <button type="button" onClick={() => void action.run(() => exportData('json'), 'JSON 下载已开始。')}>下载 JSON</button>
     <ModuleSelect value={exportModule} onChange={setExportModule}/>
-    <button type="button" onClick={() => void action.run(() => exportData('csv'), 'CSV 下载已开始。')}>下载 CSV</button>
+    <div className="actions">
+     <button type="button" onClick={() => void action.run(() => exportData('json'), 'JSON 下载已开始。')}>下载 JSON</button>
+     <button type="button" onClick={() => void action.run(() => exportData('csv'), 'CSV 下载已开始。')}>下载 CSV</button>
+     <button type="button" onClick={() => void action.run(() => exportData('ics'), 'ICS 日历下载已开始。')}>下载 ICS 日历</button>
+    </div>
    </fieldset>
    <form className="subsection" onSubmit={e => { e.preventDefault(); resetPreview(); void action.run(async () => {
     if (!file) throw new Error('请先选择本地文件。');

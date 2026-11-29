@@ -5,7 +5,7 @@ const read = path => readFile(new URL(path, import.meta.url), 'utf8');
 const moduleUrl = source => 'data:text/javascript;base64,' + Buffer.from(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText).toString('base64');
 const clientUrl = moduleUrl((await read('../src/api/client.ts')).replace("'@tanstack/react-query'", JSON.stringify(import.meta.resolve('@tanstack/react-query'))));
 const timeUrl = moduleUrl(await read('../src/lib/timewheel.ts'));
-const { calendarApi, calendarFailure } = await import(moduleUrl((await read('../src/api/calendar.ts')).replace("'./client'", JSON.stringify(clientUrl)).replace("'../lib/timewheel'", JSON.stringify(timeUrl))));
+const { calendarApi, googleCalendarApi, calendarFailure } = await import(moduleUrl((await read('../src/api/calendar.ts')).replace("'./client'", JSON.stringify(clientUrl)).replace("'../lib/timewheel'", JSON.stringify(timeUrl))));
 const dateUrl = moduleUrl(await read('../src/lib/calendar.ts'));
 const { weekBounds, groupOccurrencesByDay } = await import(moduleUrl((await read('../src/lib/calendarEvents.ts')).replace("'./calendar'", JSON.stringify(dateUrl)).replace("'./timewheel'", JSON.stringify(timeUrl))));
 const id = 'a /&中', encoded = encodeURIComponent(id), item = { id, title: '日程' };
@@ -15,7 +15,19 @@ const params = { from: '2026-11-23T00:00:00Z', to: '2026-11-30T00:00:00Z', tz: '
 const scope = { scope: 'this_and_following', occurrence_date: '2026-11-23' };
 const comparisonParams = { from_date: '2026-11-23', to_date: '2026-11-29', tz: 'Asia/Hong_Kong', calendar_id: id };
 const reminder = { id: 'r1', user_id: 'u1', event_id: id, occurrence_date: '2026-11-29', occurrence_start_at: '2026-11-29T07:00:00Z', occurrence_end_at: '2026-11-29T08:00:00Z', trigger_at: '2026-11-29T06:00:00Z', snoozed_from_id: null, status: 'pending', sent_at: null, created_at: '2026-11-29T05:00:00Z', updated_at: '2026-11-29T05:00:00Z' };
+const googleCalendar = { id: 'g1', name: '工作日历', color: '#A3B8D1', external_id: 'primary', is_google_primary: true, is_selected: true, sync_status: 'idle', last_synced_at: null, last_success_at: null, last_error: null };
+const googleStatus = { configured: true, connected: true, account_email: 'calendar@example.com', connected_at: '2026-11-29T00:00:00Z', disconnected_at: null, sync_timezone: 'Asia/Tokyo', calendars: [googleCalendar] };
+const googleAuth = { auth_url: 'https://accounts.google.com/o/oauth2/v2/auth?state=test', state: 'test' };
+const googleSync = { synced_calendars: 1, failed_calendars: 0, status: googleStatus };
+const googleDisconnected = { ...googleStatus, connected: false, disconnected_at: '2026-11-29T01:00:00Z' };
 for (const [call, path, method, body, result] of [
+ [() => googleCalendarApi.status(), '/calendar/google/status', 'GET', undefined, googleStatus],
+ [() => googleCalendarApi.authUrl('Asia/Tokyo'), '/calendar/google/auth-url', 'POST', { device_timezone: 'Asia/Tokyo' }, googleAuth],
+ [() => googleCalendarApi.authUrl(), '/calendar/google/auth-url', 'POST', {}, googleAuth],
+ [() => googleCalendarApi.sync(), '/calendar/google/sync', 'POST', undefined, googleSync],
+ [() => googleCalendarApi.disconnect('Asia/Tokyo'), '/calendar/google/disconnect', 'POST', { device_timezone: 'Asia/Tokyo' }, googleDisconnected],
+ [() => googleCalendarApi.disconnect(), '/calendar/google/disconnect', 'POST', {}, googleDisconnected],
+ [() => calendarApi.updateCalendar('g1', { is_selected: true, device_timezone: 'Asia/Tokyo' }), '/calendar/calendars/g1', 'PATCH', { is_selected: true, device_timezone: 'Asia/Tokyo' }, googleCalendar],
  [() => calendarApi.calendars(), '/calendar/calendars', 'GET', undefined, [item]],
  [() => calendarApi.reminders(), '/calendar/reminders', 'GET', undefined, [reminder]],
  [() => calendarApi.reminders('pending'), '/calendar/reminders?status=pending', 'GET', undefined, [reminder]],
@@ -52,6 +64,8 @@ for (const [code, status, match] of [['CALENDAR_READ_ONLY',403,/未保存：.*�
  globalThis.fetch = async () => Response.json({ detail: { code, message: 'internal' } }, { status });
  await assert.rejects(calendarApi.createEvent(create), error => { assert.match(calendarFailure(error), match); return true; });
 }
+globalThis.fetch = async () => Response.json({ detail: { code: 'GOOGLE_OAUTH_NOT_CONFIGURED', message: 'internal' } }, { status: 503 });
+await assert.rejects(googleCalendarApi.authUrl, error => { assert.equal(error.status, 503); assert.equal(calendarFailure(error), '未保存：服务端尚未配置 Google Calendar OAuth 凭据。'); return true; });
 globalThis.fetch = async () => { throw new Error('offline'); };
 await assert.rejects(calendarApi.createEvent(create), error => { assert.match(calendarFailure(error), /未保存：.*网络/); return true; });
 const week = weekBounds('2026-11-29', '+08:00');
@@ -87,4 +101,76 @@ assert.deepEqual(daysWith({ ...timed, display_from_at: '2026-11-23T16:00:00Z' },
 assert.deepEqual(daysWith({ ...timed, display_from_at: timed.end_at },'UTC'), []);
 assert.deepEqual(daysWith({ ...allDay, display_from_date: '2026-11-24' },'UTC'), ['2026-11-24']);
 assert.deepEqual(daysWith({ ...allDay, start_date: '2026-11-21', end_date: '2026-12-01' },'UTC'), week.days);
-console.log('Calendar contracts passed: 10 endpoints, reminder filters/snooze/UTC normalization, comparison date/range/optional queries, encoding, bodies, 204, failures, week bounds and occurrence visibility.');
+console.log('Calendar contracts passed: Google OAuth/status/sync/disconnect/timezone/configuration failures, 10 existing endpoints, reminder filters/snooze/UTC normalization, comparison date/range/optional queries, encoding, bodies, 204, failures, week bounds and occurrence visibility.');
+
+// Exercise Settings actions without a browser, including the destructive-action confirmation.
+const panelSource = (await read('../src/features/settings/GoogleCalendarPanel.tsx'))
+ .replace("import { useEffect, useRef, useState } from 'react';", 'const { useEffect, useRef, useState } = globalThis.googlePanelHooks;')
+ .replace("import { useQuery } from '@tanstack/react-query';", 'const { useQuery } = globalThis.googlePanelHooks;')
+ .replace("import { useSearchParams } from 'react-router-dom';", 'const { useSearchParams } = globalThis.googlePanelHooks;')
+ .replace("import { calendarApi, calendarFailure, googleCalendarApi, type GoogleStatusResponse } from '../../api/calendar';", 'const { calendarApi, calendarFailure, googleCalendarApi } = globalThis.googlePanelHooks;')
+ .replace("import { queryClient } from '../../api/client';", 'const { queryClient } = globalThis.googlePanelHooks;')
+ .replace("import { LoadError } from '../../components/shared/Feedback';", 'const LoadError = () => null;')
+ .replace("import { dateTime, deviceTimezone } from '../../lib/theme';", 'const { dateTime, deviceTimezone } = globalThis.googlePanelHooks;')
+ .replace("import { CalendarDialog } from '../calendar/EventModal';", 'const CalendarDialog = () => null;');
+const panelUrl = 'data:text/javascript;base64,' + Buffer.from(ts.transpileModule(panelSource, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText.replaceAll('"react/jsx-runtime"', JSON.stringify(import.meta.resolve('react/jsx-runtime')))).toString('base64');
+let panel, cursor, state, effects, invalidations, assigned;
+function resetPanel(data = googleStatus, callback = '') {
+ panel = { data, isPending: false, error: null, refetch() {} };
+ cursor = 0; state = []; effects = []; invalidations = []; assigned = [];
+ panel.params = new URLSearchParams(callback);
+}
+resetPanel();
+globalThis.googlePanelHooks = {
+ useState(initial) { const index = cursor++; if (!(index in state)) state[index] = initial; return [state[index], next => { state[index] = next; }]; },
+ useRef(initial) { const index = cursor++; if (!(index in state)) state[index] = { current: initial }; return state[index]; },
+ useEffect(effect) { effects.push(effect); },
+ useQuery(options) { assert.deepEqual(options.queryKey, ['calendar', 'google-status']); assert.equal(options.queryFn, googleCalendarApi.status); return panel; },
+ useSearchParams: () => [panel.params, (next, options) => { assert.equal(options.replace, true); panel.params = next; }],
+ calendarApi, calendarFailure, googleCalendarApi,
+ queryClient: { setQueryData(key, data) { assert.deepEqual(key, ['calendar', 'google-status']); panel.data = data; }, async invalidateQueries({ queryKey }) { invalidations.push(queryKey); } },
+ dateTime: value => 'formatted ' + value, deviceTimezone: () => 'Asia/Tokyo',
+};
+const { default: GoogleCalendarPanel } = await import(panelUrl + '#' + encodeURIComponent(import.meta.url));
+function renderPanel() { cursor = 0; effects = []; return GoogleCalendarPanel(); }
+function nodes(node) { return Array.isArray(node) ? node.flatMap(nodes) : node && typeof node === 'object' ? [node, ...nodes(node.props?.children)] : []; }
+function text(node) { return Array.isArray(node) ? node.map(text).join('') : node && typeof node === 'object' ? text(node.props?.children) : typeof node === 'string' || typeof node === 'number' ? String(node) : ''; }
+const button = (tree, label) => nodes(tree).find(node => node.type === 'button' && text(node) === label);
+const settle = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
+const originalWindow = globalThis.window;
+try {
+ globalThis.window = { location: { assign: url => assigned.push(url) } };
+ resetPanel(); panel.data = undefined; panel.isPending = true;
+ assert.match(text(renderPanel()), /正在读取 Google Calendar 状态/);
+ resetPanel({ ...googleStatus, configured: false, connected: false, calendars: [] });
+ let tree = renderPanel(); assert.match(text(tree), /DAYWHEEL_GOOGLE_CLIENT_ID.*DAYWHEEL_GOOGLE_CLIENT_SECRET.*DAYWHEEL_GOOGLE_REDIRECT_URI/); assert.equal(button(tree, '连接 Google Calendar'), undefined);
+ resetPanel({ ...googleStatus, connected: false, calendars: [] });
+ globalThis.fetch = async () => Response.json(googleAuth);
+ button(renderPanel(), '连接 Google Calendar').props.onClick(); await settle(); assert.deepEqual(assigned, [googleAuth.auth_url]);
+ for (const callback of ['connected', 'error']) {
+  resetPanel(googleStatus, 'keep=yes&google_calendar=' + callback); renderPanel(); effects.forEach(effect => effect());
+  assert.equal(panel.params.toString(), 'keep=yes'); assert.match(text(renderPanel()), callback === 'connected' ? /已连接/ : /授权失败/);
+  assert.deepEqual(invalidations, callback === 'connected' ? [['calendar']] : []);
+ }
+ resetPanel({ ...googleStatus, calendars: [{ ...googleCalendar, sync_status: 'error', last_error: '测试同步错误', last_success_at: '2026-11-28T01:00:00Z' }] });
+ tree = renderPanel(); assert.match(text(tree), /calendar@example.com.*Asia\/Tokyo/); assert.match(text(tree), /主日历/); assert.match(text(tree), /formatted 2026-11-28T01:00:00Z/); assert.match(text(tree), /同步失败.*测试同步错误/);
+ globalThis.fetch = async () => Response.json({ ...googleSync, synced_calendars: 2, failed_calendars: 1 });
+ button(tree, '立即同步').props.onClick(); assert.equal(button(renderPanel(), '正在同步…').props.disabled, true); await settle();
+ tree = renderPanel(); assert.match(text(tree), /成功 2 个日历，失败 1 个/); assert.ok(nodes(tree).some(node => node.props?.role === 'alert')); assert.deepEqual(invalidations, [['calendar']]);
+ resetPanel(); let selectedBody;
+ globalThis.fetch = async (url, options) => { selectedBody = JSON.parse(options.body); return Response.json(googleCalendar); };
+ nodes(renderPanel()).find(node => node.type === 'input').props.onChange(); await settle();
+ assert.deepEqual(selectedBody, { is_selected: false, device_timezone: 'Asia/Tokyo' }); assert.deepEqual(invalidations, [['calendar']]);
+ resetPanel(); let disconnected = 0;
+ globalThis.fetch = async () => { disconnected++; return Response.json(googleDisconnected); };
+ button(renderPanel(), '断开连接').props.onClick(); tree = renderPanel(); assert.equal(disconnected, 0);
+ assert.match(text(tree), /已经开始的导入日程仍然可见，尚未开始的导入日程及待发送提醒将被移除/);
+ button(tree, '取消').props.onClick(); assert.equal(button(renderPanel(), '确认断开连接'), undefined); assert.equal(disconnected, 0);
+ button(renderPanel(), '断开连接').props.onClick(); button(renderPanel(), '确认断开连接').props.onClick(); await settle();
+ assert.equal(disconnected, 1); assert.equal(button(renderPanel(), '确认断开连接'), undefined); assert.deepEqual(invalidations, [['calendar']]);
+ tree = renderPanel(); assert.match(text(tree), /保留的日历/); assert.match(text(tree), /同步已停止/); assert.equal(nodes(tree).find(node => node.type === 'input').props.disabled, true);
+ resetPanel(); globalThis.fetch = async () => { throw Error('offline'); };
+ button(renderPanel(), '断开连接').props.onClick(); button(renderPanel(), '确认断开连接').props.onClick(); await settle();
+ tree = renderPanel(); assert.ok(button(tree, '确认断开连接')); assert.match(text(tree), /未保存：.*网络/); assert.deepEqual(invalidations, []);
+} finally { delete globalThis.googlePanelHooks; if (originalWindow === undefined) delete globalThis.window; else globalThis.window = originalWindow; }
+console.log('Google Calendar Settings passed: loading, configuration, OAuth navigation/callback cleanup, sync summaries, selection, confirmation/cancel/failure and retained calendars.');

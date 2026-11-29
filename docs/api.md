@@ -1,6 +1,6 @@
 # 开放 API
 
-Daywheel Phase 01 提供时间轮、待办、身体日志、设置及 JSON / CSV 数据交换接口。接口前缀为 `/api/v1`，调用遵循与页面相同的业务规则。日历接口留待 Phase 02。
+Daywheel 提供时间轮、日历、待办、身体日志、设置及 JSON / CSV / ICS 数据交换接口。接口前缀为 `/api/v1`，调用遵循与页面相同的业务规则。Google Calendar OAuth 授权与同步管理接口仅接受浏览器 Cookie 会话，不接受 PAT。
 
 ## 令牌与权限
 
@@ -38,8 +38,15 @@ curl "$DAYWHEEL_URL/api/v1/settings" \
 | GET / DELETE | `/journal/entries` | 查询范围 / 清空指定项当天记录 |
 | POST | `/journal/entries/increment` | 指定项当天次数加一 |
 | GET | `/journal/stats` | 身体日志统计 |
+| GET / PATCH | `/calendar/calendars`、`/calendar/calendars/{id}` | 查询日历源 / 更新本地属性或显隐 |
+| GET / POST | `/calendar/events` | 按范围展开日程 / 新建本地日程 |
+| GET / PATCH / DELETE | `/calendar/events/{id}` | 详情 / 编辑 / 删除（重复日程需传 `scope` 与 `occurrence_date`） |
+| GET | `/calendar/comparison` | 计划日程与实际活动对比统计 |
+| GET | `/calendar/reminders` | 查询日程提醒实例 |
+| POST | `/calendar/reminders/{id}/snooze` | 延后指定日程提醒（`minutes` 或 `snooze_until`） |
 | GET | `/data/export/json` | JSON 导出，支持 `from` / `to` 日期 |
 | GET | `/data/export/csv` | CSV 导出，必须传 `module` |
+| GET | `/data/export/ics` | ICS 日历导出（RFC 5545），支持 `from` / `to` 日期 |
 | POST | `/data/import/preview` | 校验文件文本并生成预览 |
 | POST | `/data/import/confirm` | 以预览令牌确认导入 |
 
@@ -86,7 +93,7 @@ curl --get "$DAYWHEEL_URL/api/v1/journal/entries" \
   --data-urlencode 'from_date=2026-11-01' --data-urlencode 'to_date=2026-11-28'
 ```
 
-下载完整 JSON 与分模块 CSV：
+下载完整 JSON、分模块 CSV 与日历 ICS：
 
 ```sh
 curl --fail "$DAYWHEEL_URL/api/v1/data/export/json" \
@@ -95,6 +102,26 @@ curl --fail --get "$DAYWHEEL_URL/api/v1/data/export/csv" \
   -H "Authorization: Bearer $DAYWHEEL_TOKEN" \
   --data-urlencode 'module=timewheel' --data-urlencode 'from=2026-11-01' \
   --data-urlencode 'to=2026-11-28' -o daywheel-timewheel.csv
+curl --fail --get "$DAYWHEEL_URL/api/v1/data/export/ics" \
+  -H "Authorization: Bearer $DAYWHEEL_TOKEN" \
+  --data-urlencode 'from=2026-11-01' --data-urlencode 'to=2026-11-30' \
+  -o daywheel-calendar.ics
+```
+
+查询日程、创建本地日程及对比计划与实际：
+
+```sh
+curl --get "$DAYWHEEL_URL/api/v1/calendar/events" \
+  -H "Authorization: Bearer $DAYWHEEL_TOKEN" \
+  --data-urlencode 'from=2026-11-23T00:00:00Z' \
+  --data-urlencode 'to=2026-11-30T00:00:00Z' \
+  --data-urlencode 'tz=Asia/Hong_Kong'
+curl -X POST "$DAYWHEEL_URL/api/v1/calendar/events" \
+  -H "Authorization: Bearer $DAYWHEEL_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"title":"实验室组会","is_all_day":false,"start_at":"2026-11-29T06:00:00Z","end_at":"2026-11-29T07:00:00Z","event_timezone":"Asia/Hong_Kong"}'
+curl --get "$DAYWHEEL_URL/api/v1/calendar/comparison" \
+  -H "Authorization: Bearer $DAYWHEEL_TOKEN" \
+  --data-urlencode 'date=2026-11-29' --data-urlencode 'tz=Asia/Hong_Kong'
 ```
 
 CSV 的 `module` 可选 `timewheel`、`todo`、`journal`。导出日期按主时区计算并包含结束日期；实际记录按区间相交筛选，待办按创建日期筛选，日志按记录日期筛选。留空导出全部。
