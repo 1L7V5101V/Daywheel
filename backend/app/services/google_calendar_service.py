@@ -7,15 +7,16 @@ from urllib import request, parse, error
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
-from sqlalchemy import or_, select, update
+from sqlalchemy import or_, select
 
 from app.api.serialization import timestamp
 from app.config import Settings
 from app.db.session import immediate_transaction, read_session
-from app.models import Calendar, CalendarEvent, CalendarReminder, GoogleAccount, GoogleSyncState
+from app.models import Calendar, CalendarEvent, GoogleAccount, GoogleSyncState
 from app.schemas.calendar import valid_timezone
 from app.services.auth_service import now_seconds
-from app.services.calendar_reminder_service import cancel_pending_reminders
+from app.services.calendar_reminder_service import (cancel_calendar_reminders, cancel_event_reminders,
+                                                   reconcile_imported_event_reminders)
 from app.services.calendar_service import primary_timezone
 from app.services.seed_service import new_id
 
@@ -196,7 +197,7 @@ def retain_started(db, user_id, calendar, tz, now):
         if future:
             event.deleted_at, event.updated_at = now, now
             event.version += 1
-    cancel_pending_reminders(db, user_id, calendar_id=calendar.id, now=now)
+    cancel_calendar_reminders(db, calendar, now=now)
     state = db.get(GoogleSyncState, calendar.id)
     if state:
         state.sync_token, state.updated_at = None, now
@@ -256,7 +257,7 @@ def remove_in_scope(db, row, state, now):
         else:
             row.deleted_at = now
     row.updated_at, row.version = now, row.version + 1
-    cancel_pending_reminders(db, row.user_id, event_id=row.id, now=now)
+    cancel_event_reminders(db, row, now=now)
 
 
 def reminder_specs(item, defaults, all_day, tz):
@@ -307,19 +308,14 @@ def upsert_event(db, calendar, state, item, defaults, now, calendar_tz=None):
         if row:
             remove_in_scope(db, row, state, now)
         return
+    values['event_timezone'] = event_tz
     reminders = reminder_specs(item, defaults, all_day, calendar_tz)
     if row is None:
         row = CalendarEvent(id=new_id(), user_id=calendar.user_id, calendar_id=calendar.id,
             external_event_id=item['id'], created_at=now, updated_at=now, version=1)
         db.add(row)
     else:
-        if row.start_at != values['start_at'] or row.start_date != values['start_date'] or row.reminders_json != reminders:
-            cancel_pending_reminders(db, calendar.user_id, event_id=row.id, now=now)
-        if row.end_at != values['end_at'] or row.end_date != values['end_date']:
-            new_end = (int(datetime.combine(date.fromisoformat(values['end_date']) + timedelta(days=1),
-                time.min, ZoneInfo(event_tz)).timestamp()) if all_day else values['end_at'])
-            db.execute(update(CalendarReminder).where(CalendarReminder.event_id == row.id,
-                CalendarReminder.status == 'pending').values(occurrence_end_at=new_end, updated_at=now))
+        reconcile_imported_event_reminders(db, row, values, reminders, now=now)
         # An existing visible pre-boundary segment must survive reconnection.
         field = 'display_from_date' if all_day else 'display_from_at'
         old = getattr(row, field)
@@ -330,7 +326,6 @@ def upsert_event(db, calendar, state, item, defaults, now, calendar_tz=None):
         setattr(row, key, value)
     row.title = (item.get('summary') or '(Untitled)').strip()[:200] or '(Untitled)'
     row.description, row.location = item.get('description') or '', item.get('location') or ''
-    row.event_timezone = event_tz
     row.reminders_json, row.external_etag = reminders, item.get('etag')
     row.external_updated_at = parse_instant(item['updated']) if item.get('updated') else None
     row.external_html_link, row.updated_at = item.get('htmlLink'), now

@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+import json
 from threading import Barrier
 from unittest.mock import Mock
 
@@ -13,7 +14,7 @@ from app.models.settings import PushSubscription, ReminderDispatchLog
 from app.schemas.calendar import CalendarReminderSnooze
 from app.services.calendar_reminder_service import (
     collect_due_calendar_reminders, commit_calendar_reminder_actions, compute_reminder_triggers,
-    cancel_pending_reminders, snooze_reminder,
+    cancel_calendar_reminders, cancel_event_reminders, reconcile_imported_event_reminders, snooze_reminder,
 )
 from app.services.reminder_service import evaluate_and_dispatch
 from app.services.seed_service import new_id
@@ -402,7 +403,7 @@ def test_phase01_and_calendar_dispatch_together(scheduler):
         assert len(db.scalars(select(ReminderDispatchLog)).all()) == 1
 
 
-def test_list_limit_order_and_cancellation_filter(scheduler):
+def test_list_limit_order_and_calendar_cancellation(scheduler):
     event = create(scheduler, reminders=[])
     with immediate_transaction(scheduler[1]) as db:
         for i in range(205):
@@ -414,11 +415,108 @@ def test_list_limit_order_and_cancellation_filter(scheduler):
     assert [(r['trigger_at'], r['created_at']) for r in result] == sorted(
         [(r['trigger_at'], r['created_at']) for r in result], reverse=True)
     with immediate_transaction(scheduler[1]) as db:
-        cancel_pending_reminders(db, event['user_id'], event_ids=[], now=123)
-        assert all(r.status == 'pending' for r in db.scalars(select(CalendarReminder)))
-        cancel_pending_reminders(db, event['user_id'], calendar_id=event['calendar_id'], now=123)
+        cancel_calendar_reminders(db, db.get(Calendar, event['calendar_id']), now=123)
     assert rows(scheduler, 'pending') == []
     assert all(r['updated_at'] == timestamp(123) for r in rows(scheduler, 'cancelled'))
+
+
+@pytest.mark.parametrize('scope', ['single', 'this_and_following'])
+@pytest.mark.parametrize('target', ['master', 'exception'])
+def test_event_cancellation_uses_original_slot_of_moved_exception(scheduler, scope, target):
+    master = create(scheduler, recurrence=dict(freq='daily', end_type='count', count=5))
+    moved = patch_event(scheduler, master, scope='single', occurrence_date='2027-01-06',
+        start_at=timestamp(START + 4 * 86400), end_at=timestamp(START + 4 * 86400 + 3600))
+    later = patch_event(scheduler, master, scope='single', occurrence_date='2027-01-07', title='Later exception')
+    unrelated = create(scheduler, title='Another series', recurrence=dict(freq='daily'))
+    earlier_id = pending(scheduler, master, START + 300)
+    selected_ids = {
+        pending(scheduler, master, START + 86400, slot='2027-01-06', start=START + 86400),
+        pending(scheduler, moved, START + 4 * 86400, slot='2027-01-06', start=START + 4 * 86400),
+    }
+    later_ids = {
+        pending(scheduler, master, START + 2 * 86400, slot='2027-01-07', start=START + 2 * 86400),
+        pending(scheduler, later, START + 2 * 86400, slot='2027-01-07', start=START + 2 * 86400),
+    }
+    unrelated_id = pending(scheduler, unrelated, START + 86400, slot='2027-01-06', start=START + 86400)
+    sent_id = pending(scheduler, master, START - 1800, slot='2027-01-06', start=START + 86400)
+    with immediate_transaction(scheduler[1]) as db:
+        sent = db.get(CalendarReminder, sent_id)
+        sent.status, sent.sent_at = 'sent', START - 1800
+        changed = db.get(CalendarEvent, master['id'] if target == 'master' else moved['id'])
+        # An exception supplies its own original slot for a single edit.
+        context = {} if target == 'exception' and scope == 'single' else {
+            'scope': scope, 'occurrence_date': '2027-01-06'}
+        cancel_event_reminders(db, changed, now=123, **context)
+    expected = selected_ids | (later_ids if scope == 'this_and_following' else set())
+    assert {r['id'] for r in rows(scheduler, 'cancelled')} == expected
+    assert {r['id'] for r in rows(scheduler, 'pending')} == (
+        {earlier_id, unrelated_id} | (later_ids if scope == 'single' else set()))
+    assert {r['id'] for r in rows(scheduler, 'sent')} == {sent_id}
+    assert all(r['updated_at'] == timestamp(123) for r in rows(scheduler, 'cancelled'))
+
+
+@pytest.mark.parametrize('change', ['event', 'calendar', 'imported_start', 'imported_end'])
+def test_reminder_effects_roll_back_with_the_event_transaction(scheduler, change):
+    event = create(scheduler)
+    pending(scheduler, event, START + 300)
+    before = rows(scheduler)
+    with pytest.raises(RuntimeError, match='Caller write failed'):
+        with immediate_transaction(scheduler[1]) as db:
+            stored = db.get(CalendarEvent, event['id'])
+            if change == 'event':
+                cancel_event_reminders(db, stored)
+                stored.title = 'Uncommitted title'
+            elif change == 'calendar':
+                calendar = db.get(Calendar, event['calendar_id'])
+                cancel_calendar_reminders(db, calendar)
+                calendar.is_selected = 0
+            else:
+                schedule = {key: getattr(stored, key) for key in (
+                    'is_all_day', 'start_at', 'end_at', 'start_date', 'end_date', 'event_timezone')}
+                schedule['end_at'] += 3600
+                if change == 'imported_start':
+                    schedule['start_at'] += 3600
+                reconcile_imported_event_reminders(db, stored, schedule, stored.reminders_json, now=123)
+                stored.start_at, stored.end_at = schedule['start_at'], schedule['end_at']
+            raise RuntimeError('Caller write failed')
+    assert rows(scheduler) == before
+    response = scheduler[0].get(BASE + '/events/' + event['id'])
+    assert response.status_code == 200
+    assert response.json() == event
+
+
+@pytest.mark.parametrize('change', ['metadata', 'end', 'start', 'reminders'])
+def test_imported_change_policy_preserves_snooze_until_local_edit(scheduler, change):
+    event = create(scheduler)
+    message, = tick(scheduler, START - 1800)
+    delayed = snooze(scheduler, message['reminder_id'], snooze_until=timestamp(START + 1200))
+    with immediate_transaction(scheduler[1]) as db:
+        stored = db.get(CalendarEvent, event['id'])
+        schedule = {key: getattr(stored, key) for key in (
+            'is_all_day', 'start_at', 'end_at', 'start_date', 'end_date', 'event_timezone')}
+        reminders = stored.reminders_json
+        if change == 'end':
+            schedule['end_at'] += 3600
+        elif change == 'start':
+            schedule['start_at'] += 7200
+            schedule['end_at'] += 7200
+        elif change == 'reminders':
+            reminders = json.dumps([dict(minutes_before=10)])
+        reconcile_imported_event_reminders(db, stored, schedule, reminders, now=123)
+        for key, value in schedule.items():
+            setattr(stored, key, value)
+        stored.title, stored.reminders_json = 'Imported title update', reminders
+    saved = {r['id']: r for r in rows(scheduler)}
+    assert saved[message['reminder_id']]['status'] == 'sent'
+    assert saved[delayed['id']]['snoozed_from_id'] == message['reminder_id']
+    assert saved[delayed['id']]['trigger_at'] == delayed['trigger_at']
+    if change in ('metadata', 'end'):
+        assert saved[delayed['id']]['status'] == 'pending'
+        assert saved[delayed['id']]['occurrence_end_at'] == timestamp(START + (7200 if change == 'end' else 3600))
+        patch_event(scheduler, event, title='Local title update')
+        saved = {r['id']: r for r in rows(scheduler)}
+    assert saved[delayed['id']]['status'] == 'cancelled'
+    assert saved[message['reminder_id']]['status'] == 'sent'
 
 
 def test_trigger_helper_fallback_and_multiple_specs():

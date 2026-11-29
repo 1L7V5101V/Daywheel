@@ -11,7 +11,7 @@ from app.schemas.calendar import CalendarEventCreate, valid_timezone
 from app.services.auth_service import now_seconds
 from app.services.seed_service import new_id, ensure_local_calendar
 from app.services.recurrence import anchor_date, schedule_dates, occurrence_times, occurrence_ordinal, matches_rule
-from app.services.calendar_reminder_service import cancel_pending_reminders
+from app.services.calendar_reminder_service import cancel_calendar_reminders, cancel_event_reminders
 
 RULE_FIELDS = ('freq', 'interval', 'end_type', 'until_date', 'count')
 EVENT_FIELDS = ('title', 'description', 'location', 'color', 'is_all_day', 'start_at', 'end_at', 'start_date', 'end_date', 'event_timezone')
@@ -90,7 +90,7 @@ def update_calendar(db, user_id, calendar_id, body):
         setattr(row, field, value)
     touch(row)
     if changes.get('is_selected') is False:
-        cancel_pending_reminders(db, user_id, calendar_id=calendar_id)
+        cancel_calendar_reminders(db, row)
     db.flush()
     return serialize(row)
 
@@ -227,8 +227,7 @@ def update_event(db, user_id, event_id, body):
             if changes.get('recurrence') is not None:
                 fail('INVALID_RECURRENCE', 'An exception cannot have a recurrence rule', 422)
             validated = merged_body(row, changes)
-            cancel_pending_reminders(db, user_id, event_ids=[row.id, row.recurring_master_id],
-                                     occurrence_date=row.original_occurrence_date)
+            cancel_event_reminders(db, row)
             apply_body(row, validated, row.event_timezone)
             row.is_cancelled_exception = 0
             touch(row)
@@ -241,7 +240,7 @@ def update_event(db, user_id, event_id, body):
         slot, ordinal = require_slot(master, body.scope, body.occurrence_date)
     else:
         validated = merged_body(row, changes)
-        cancel_pending_reminders(db, user_id, event_id=row.id)
+        cancel_event_reminders(db, row)
         apply_body(row, validated, row.event_timezone)
         touch(row)
         db.flush()
@@ -251,16 +250,14 @@ def update_event(db, user_id, event_id, body):
             fail('INVALID_RECURRENCE', 'A single occurrence cannot have a recurrence rule', 422)
         override = exception_row(db, master, slot)
         validated = merged_body(override, changes)
-        cancel_pending_reminders(db, user_id, event_ids=[master.id, override.id],
-                                 occurrence_date=slot.isoformat())
+        cancel_event_reminders(db, override)
         apply_body(override, validated, master.event_timezone)
         override.is_cancelled_exception = 0
         touch(override)
         db.flush()
         return detail(override)
     exceptions = [r for r in active_exceptions(db, master) if r.original_occurrence_date >= slot.isoformat()]
-    cancel_pending_reminders(db, user_id, event_ids=[master.id] + [r.id for r in exceptions],
-                             from_occurrence_date=slot.isoformat())
+    cancel_event_reminders(db, master, scope='this_and_following', occurrence_date=slot.isoformat())
     # Capture the original rule before truncating it.
     old_end_type = master.recurrence_end_type
     old_until = master.recurrence_until_date
@@ -306,7 +303,7 @@ def delete_event(db, user_id, event_id, scope=None, occurrence_date=None):
     elif row.recurrence_freq:
         master = row
     else:
-        cancel_pending_reminders(db, user_id, event_id=row.id)
+        cancel_event_reminders(db, row)
         row.deleted_at = now_seconds()
         touch(row)
         db.flush()
@@ -314,15 +311,12 @@ def delete_event(db, user_id, event_id, scope=None, occurrence_date=None):
     slot, ordinal = require_slot(master, scope, occurrence_date)
     if scope == 'single':
         override = exception_row(db, master, slot)
-        cancel_pending_reminders(db, user_id, event_ids=[master.id, override.id],
-                                 occurrence_date=slot.isoformat())
+        cancel_event_reminders(db, override)
         override.is_cancelled_exception = 1
         touch(override)
     else:
         exceptions = active_exceptions(db, master)
-        cancel_pending_reminders(db, user_id,
-            event_ids=[master.id] + [r.id for r in exceptions if r.original_occurrence_date >= slot.isoformat()],
-            from_occurrence_date=slot.isoformat())
+        cancel_event_reminders(db, master, scope='this_and_following', occurrence_date=slot.isoformat())
         for override in exceptions:
             if override.original_occurrence_date >= slot.isoformat():
                 override.deleted_at = now_seconds()

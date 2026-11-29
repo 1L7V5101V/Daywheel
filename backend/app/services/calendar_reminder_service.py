@@ -1,9 +1,14 @@
-"""Calendar reminder collection is read-only; actions are rechecked under the writer lock."""
+"""Own reminder effects of event changes, snooze and dispatch state.
+
+Event changes use the caller's transaction and run before changing the event or
+splitting its series. Collection stays read-only; dispatch actions are rechecked
+under the writer lock and delivered only after commit.
+"""
 import json
 from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 from fastapi import HTTPException
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 from app.api.serialization import serialize, timestamp
 from app.models import Calendar, CalendarEvent, CalendarReminder
 from app.models.settings import PushSubscription
@@ -30,22 +35,63 @@ def compute_reminder_triggers(occurrence, fallback_tz):
             yield int(trigger.timestamp()), int(start.timestamp()), int(end.timestamp())
 
 
-def cancel_pending_reminders(db, user_id, event_id=None, event_ids=None, calendar_id=None,
-                             from_occurrence_date=None, occurrence_date=None, now=None):
+def _cancel_pending(db, user_id, event_ids, *, occurrence_date=None, following=False, now=None):
     query = update(CalendarReminder).where(CalendarReminder.user_id == user_id,
-                                           CalendarReminder.status == 'pending')
-    if event_id is not None:
-        query = query.where(CalendarReminder.event_id == event_id)
-    if event_ids is not None:
-        query = query.where(CalendarReminder.event_id.in_(event_ids))
-    if calendar_id is not None:
-        query = query.where(CalendarReminder.event_id.in_(select(CalendarEvent.id).where(
-            CalendarEvent.user_id == user_id, CalendarEvent.calendar_id == calendar_id)))
-    if from_occurrence_date is not None:
-        query = query.where(CalendarReminder.occurrence_date >= from_occurrence_date)
+        CalendarReminder.status == 'pending', CalendarReminder.event_id.in_(event_ids))
     if occurrence_date is not None:
-        query = query.where(CalendarReminder.occurrence_date == occurrence_date)
+        query = query.where(CalendarReminder.occurrence_date >= occurrence_date if following
+                            else CalendarReminder.occurrence_date == occurrence_date)
     db.execute(query.values(status='cancelled', updated_at=now_seconds() if now is None else now))
+
+
+def cancel_event_reminders(db, event, *, scope=None, occurrence_date=None, now=None):
+    """Cancel pending reminders for an event change, including its series aliases.
+
+    An exception identifies its original occurrence itself. A series change must
+    supply its scope and occurrence date, before the series is truncated/remapped.
+    Sent and previously cancelled reminders remain as dispatch history.
+    """
+    if not event.recurring_master_id and not event.recurrence_freq:
+        _cancel_pending(db, event.user_id, [event.id], now=now)
+        return
+    master_id = event.recurring_master_id or event.id
+    slot = occurrence_date or event.original_occurrence_date
+    scope = scope or ('single' if event.recurring_master_id else None)
+    if scope not in ('single', 'this_and_following') or slot is None:
+        raise ValueError('A recurring event change requires scope and occurrence_date')
+    following = scope == 'this_and_following'
+    exception_date = (CalendarEvent.original_occurrence_date >= slot if following
+                      else CalendarEvent.original_occurrence_date == slot)
+    event_ids = select(CalendarEvent.id).where(CalendarEvent.user_id == event.user_id,
+        or_(CalendarEvent.id == master_id,
+            (CalendarEvent.recurring_master_id == master_id)
+            & CalendarEvent.deleted_at.is_(None) & exception_date))
+    _cancel_pending(db, event.user_id, event_ids, occurrence_date=slot, following=following, now=now)
+
+
+def cancel_calendar_reminders(db, calendar, *, now=None):
+    """Stop pending reminders on deselection/disconnect, including retained events."""
+    event_ids = select(CalendarEvent.id).where(CalendarEvent.user_id == calendar.user_id,
+                                              CalendarEvent.calendar_id == calendar.id)
+    _cancel_pending(db, calendar.user_id, event_ids, now=now)
+
+
+def reconcile_imported_event_reminders(db, event, schedule, reminders_json, *, now):
+    """Apply an imported event's normalized schedule before updating its stored values.
+
+    Metadata alone preserves snoozes. Start/reminder changes cancel pending work;
+    end changes update its expiry using the event timezone for all-day dates.
+    """
+    if (event.start_at != schedule['start_at'] or event.start_date != schedule['start_date']
+            or event.reminders_json != reminders_json):
+        cancel_event_reminders(db, event, now=now)
+    if event.end_at != schedule['end_at'] or event.end_date != schedule['end_date']:
+        end = (int(datetime.combine(date.fromisoformat(schedule['end_date']) + timedelta(days=1),
+            time.min, ZoneInfo(schedule['event_timezone'])).timestamp())
+            if schedule['is_all_day'] else schedule['end_at'])
+        db.execute(update(CalendarReminder).where(CalendarReminder.user_id == event.user_id,
+            CalendarReminder.event_id == event.id, CalendarReminder.status == 'pending').values(
+                occurrence_end_at=end, updated_at=now))
 
 
 def list_reminders(db, user_id, status=None):
