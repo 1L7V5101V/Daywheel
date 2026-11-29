@@ -12,7 +12,7 @@ const datesUrl = moduleUrl(await read('../src/lib/calendar.ts'));
 const timeUrl = moduleUrl(await read('../src/lib/timewheel.ts'));
 const eventsUrl = moduleUrl((await read('../src/lib/calendarEvents.ts')).replace("'./calendar'", JSON.stringify(datesUrl)).replace("'./timewheel'", JSON.stringify(timeUrl)));
 const gridUrl = moduleUrl((await read('../src/lib/calendarGrid.ts')).replace("'./calendar'", JSON.stringify(datesUrl)).replace("'./calendarEvents'", JSON.stringify(eventsUrl)).replace("'./timewheel'", JSON.stringify(timeUrl)));
-const { parseCalendarView, viewRangeBounds, shiftAnchor, occurrenceKey, clipTimedOccurrenceToDay, layoutDaySegments, snapMinutes, computeRescheduledRange, buildUpdatePayload } = await import(gridUrl);
+const { parseCalendarView, viewRangeBounds, shiftAnchor, occurrenceKey, clipTimedOccurrenceToDay, layoutDaySegments, snapMinutes, computeRescheduledRange } = await import(gridUrl);
 let checks = 0;
 function check(name, test) { test(); checks++; console.log(`PASS: ${name}`); }
 const item = {
@@ -108,21 +108,6 @@ check('IANA timezone rescheduling resolves DST gaps/folds and midnight independe
   const day = viewRangeBounds('day','2026-03-08'); assert.equal((Date.parse(day.toUtc)-Date.parse(day.fromUtc))/3600000,23);
  } finally { if(previous === undefined) delete process.env.TZ; else process.env.TZ=previous; }
 });
-check('Update payload contracts preserve remaining recurrence count and never mutate a patch', () => {
- const recurrence = {freq:'weekly',interval:1,end_type:'count',count:10}, patch = {title:'改期',recurrence};
- assert.equal(buildUpdatePayload({item,patch,scope:'single'}),patch);
- const recurring = {...item,is_recurring:true,recurrence:{freq:'daily',interval:1,end_type:'count',count:10}};
- assert.deepEqual(buildUpdatePayload({item:recurring,scope:'single',patch}),{title:'改期',scope:'single',occurrence_date:item.occurrence_date});
- assert.deepEqual(buildUpdatePayload({item:recurring,scope:'single',patch:{recurrence:null},recurrenceModified:true}),{scope:'single',occurrence_date:item.occurrence_date});
- assert.deepEqual(buildUpdatePayload({item:recurring,scope:'this_and_following',patch}),{title:'改期',scope:'this_and_following',occurrence_date:item.occurrence_date});
- assert.deepEqual(buildUpdatePayload({item:recurring,scope:'this_and_following',patch,recurrenceModified:true}),{...patch,scope:'this_and_following',occurrence_date:item.occurrence_date});
- const freqOnly = {title:'改频',recurrence:{freq:'weekly',interval:2,end_type:'count',count:10}};
- assert.deepEqual(buildUpdatePayload({item:recurring,scope:'this_and_following',patch:freqOnly,recurrenceModified:true,recurrenceEndModified:false}),{title:'改频',recurrence:{freq:'weekly',interval:2},scope:'this_and_following',occurrence_date:item.occurrence_date});
- assert.deepEqual(freqOnly,{title:'改频',recurrence:{freq:'weekly',interval:2,end_type:'count',count:10}});
- assert.equal(buildUpdatePayload({item:recurring,scope:'this_and_following',patch:{recurrence:null},recurrenceModified:true}).recurrence,null);
- assert.deepEqual(patch,{title:'改期',recurrence});
-});
-
 const chipUrl = moduleUrl((await read('../src/features/calendar/CalendarEventChip.tsx')).replace("'lucide-react'",JSON.stringify(import.meta.resolve('lucide-react'))));
 const monthUrl = moduleUrl((await read('../src/features/calendar/MonthGridView.tsx')).replace("'../../lib/calendarEvents'",JSON.stringify(eventsUrl)).replace("'../../lib/calendarGrid'",JSON.stringify(gridUrl)).replace("'../../lib/timewheel'",JSON.stringify(timeUrl)).replace("'./CalendarEventChip'",JSON.stringify(chipUrl)));
 const {default:MonthGridView} = await import(monthUrl);

@@ -6,7 +6,7 @@ import { groupOccurrencesByDay } from '../../lib/calendarEvents';
 import { clipTimedOccurrenceToDay, computeRescheduledRange, layoutDaySegments, occurrenceKey, snapMinutes } from '../../lib/calendarGrid';
 import { localDate, toWholeSecondIso } from '../../lib/timewheel';
 import CalendarEventChip, { eventStyle, eventTime } from './CalendarEventChip';
-import type { EventPrefill } from './EventModal';
+import type { EventPrefill } from './useCalendarEventEditor';
 
 export const HOUR_HEIGHT = 56;
 export const TOUCH_LONG_PRESS_MS = 350;

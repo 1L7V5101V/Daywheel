@@ -1,4 +1,4 @@
-import type { CalendarEventUpdateInput, CalendarOccurrence } from '../api/calendar';
+import type { CalendarOccurrence } from '../api/calendar';
 import { monthRange, shiftDate, shiftMonth, validDate } from './calendar';
 import { weekBounds } from './calendarEvents';
 import { toWholeSecondIso } from './timewheel';
@@ -113,14 +113,4 @@ export function computeRescheduledRange({ targetDay, startMin, endMin, offset, t
  let to = wallTime(targetDay, end, offset, timeZone);
  if (to <= from) to = from + (end - start) * 60000;
  return { start_at: toWholeSecondIso(from), end_at: toWholeSecondIso(to) };
-}
-
-export function buildUpdatePayload({ item, scope, patch, recurrenceModified = false, recurrenceEndModified = true }: { item: CalendarOccurrence; scope?: 'single' | 'this_and_following'; patch: Omit<CalendarEventUpdateInput, 'scope' | 'occurrence_date'>; recurrenceModified?: boolean; recurrenceEndModified?: boolean }): CalendarEventUpdateInput {
- if (!item.is_recurring) return patch;
- const payload: CalendarEventUpdateInput = { ...patch, scope, occurrence_date: item.occurrence_date };
- if (scope === 'single' || (scope === 'this_and_following' && !recurrenceModified)) delete payload.recurrence;
- else if (scope === 'this_and_following' && !recurrenceEndModified && payload.recurrence && item.recurrence) {
-  payload.recurrence = { freq: payload.recurrence.freq, interval: payload.recurrence.interval };
- }
- return payload;
 }

@@ -80,7 +80,9 @@ export default function EventModal({ item, scope, prefill, sources, busy, failur
   setEnd(next ? end.slice(0, 10) : end.slice(0, 10) + 'T10:00');
  }
  function submit(event: FormEvent<HTMLFormElement>) {
-  event.preventDefault(); setValidation('');
+  event.preventDefault();
+  if (locked) return;
+  setValidation('');
   const data = new FormData(event.currentTarget), text = (key: string) => String(data.get(key) ?? '');
   if (!text('title').trim()) { setValidation('未保存：请填写标题。'); return; }
   if (allDay ? end < start : !(Date.parse(end) > Date.parse(start))) { setValidation('未保存：结束时间须晚于开始时间，全天日程可在同日结束。'); return; }
