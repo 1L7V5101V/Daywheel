@@ -97,7 +97,7 @@ export default function TodoPage() {
   <form className="todo-search" onSubmit={event => { event.preventDefault(); void act('create'); }}>
    <label className="sr-only" htmlFor="todo-search">搜索或新增待办</label>
    <input id="todo-search" value={query} maxLength={200} placeholder="搜索或新增待办" onChange={event => setQuery(event.target.value)} autoComplete="off" />
-   {searching && <button type={duplicate ? 'button' : 'submit'} disabled={busy || !ready} aria-label={duplicate ? '清空搜索' : '新增待办'} onClick={duplicate ? () => setQuery('') : undefined}>{duplicate ? '×' : '＋'}</button>}
+   <button type={duplicate ? 'button' : 'submit'} disabled={busy || !ready || !searching} aria-label={duplicate ? '清空搜索' : '新增待办'} onClick={duplicate ? () => setQuery('') : undefined}>{duplicate ? '×' : '＋'}</button>
   </form>
   {!ready && !error && <p role="status" className="muted">正在加载待办…</p>}
   {error && <LoadError error={error} retry={() => void load(!ready)} />}

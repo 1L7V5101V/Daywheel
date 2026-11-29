@@ -14,6 +14,20 @@ React 19、TypeScript、Vite 6、Tailwind CSS 3、TanStack Query 与 React Route
 - pnpm test
 - pnpm build
 
+界面布局回归测试使用 Playwright，在 1440px 桌面和 390px 手机视口中模拟慢请求，检查日期切换、日历滚动、打卡、保存反馈、按钮宽度及通知浮层。测试自动启动 Vite，接口与 WebSocket 均使用模拟数据，无需运行后端或登录真实账号。
+
+```powershell
+pnpm exec playwright install chromium
+pnpm test:layout
+```
+
+也可使用已经安装的 Chrome，省去下载测试浏览器：
+
+```powershell
+$env:PLAYWRIGHT_CHANNEL = 'chrome'
+pnpm test:layout
+```
+
 pnpm test 使用模拟 fetch 核查 16 个真实端点的方法、路径、请求字段、Cookie 配置、204 响应，以及 TOTP challenge、锁定、422 和断网错误；它不代替后端联调或浏览器测试。
 
 本次环境默认 pnpm offline=true 且全局工具目录不可写，安装实际使用 pnpm install --offline=false --store-dir .pnpm-store。安装与类型检查、契约检查通过。pnpm build 在 Vite 加载配置时因 Node 创建 esbuild 子进程出现 spawn EPERM，未完成生产打包或浏览器视觉验收。

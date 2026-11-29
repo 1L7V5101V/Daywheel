@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { calendarApi, calendarFailure, type CalendarEventCreateInput, type CalendarEventUpdateInput, type CalendarOccurrence } from '../../api/calendar';
 import { queryClient } from '../../api/client';
@@ -22,8 +22,9 @@ export default function CalendarPage() {
  const [editor, setEditor] = useState<Editor | null>(null), [detail, setDetail] = useState<CalendarOccurrence | null>(null);
  const [scopeAction, setScopeAction] = useState<ScopeAction | null>(null), [deleting, setDeleting] = useState<CalendarOccurrence | null>(null);
  const [pendingDrop, setPendingDrop] = useState<PendingDrop | null>(null);
+ const timeGridScroll = useRef<number | null>(null);
  const sources = useQuery({ queryKey: ['calendar', 'sources'], queryFn: calendarApi.calendars });
- const events = useQuery({ queryKey: ['calendar', 'events', range.fromUtc, range.toUtc, tz], queryFn: () => calendarApi.events({ from: range.fromUtc, to: range.toUtc, tz }) });
+ const events = useQuery({ queryKey: ['calendar', 'events', range.fromUtc, range.toUtc, tz], queryFn: () => calendarApi.events({ from: range.fromUtc, to: range.toUtc, tz }), placeholderData: keepPreviousData });
  const writable = sources.data?.some(source => source.source_type === 'local' && !source.read_only) ?? false;
  const locked = busy || !!scopeAction || !!pendingDrop;
  const occurrences = (events.data?.occurrences ?? []).map(item => pendingDrop && occurrenceKey(item) === occurrenceKey(pendingDrop.item) ? { ...item, ...pendingDrop.patch } : item);
@@ -77,7 +78,7 @@ export default function CalendarPage() {
   setScopeAction(null);
  }
  const viewName = { day: '日', week: '周', month: '月' }[view];
- return <section className="calendar-page module-page">
+ return <section className="calendar-page module-page" aria-busy={busy || events.isFetching}>
   <header className="calendar-heading"><div><h1>日历</h1><p className="page-description">我什么时候要做什么</p></div><button className="primary" disabled={!writable || locked} onClick={() => create()}>+ 新建日程</button></header>
   <div className="calendar-toolbar"><div className="calendar-view-tabs" aria-label="日历视图">{(['day', 'week', 'month'] as const).map(value => <button key={value} aria-pressed={view === value} disabled={locked} onClick={() => navigate(value, date)}>{{ day: '日', week: '周', month: '月' }[value]}</button>)}</div>
    <div className="calendar-navigation"><button disabled={locked} onClick={() => navigate(view, shiftAnchor(view, date, -1))}>上一{viewName}</button><button disabled={locked} onClick={() => navigate(view, localDate())}>今天</button><button disabled={locked} onClick={() => navigate(view, shiftAnchor(view, date, 1))}>下一{viewName}</button></div>
@@ -85,10 +86,10 @@ export default function CalendarPage() {
   </div>
   <div className="calendar-sources" aria-label="显示的日历">{sources.data?.map(source => <button key={source.id} aria-pressed={source.is_selected} disabled={locked} onClick={() => void mutate(() => calendarApi.updateCalendar(source.id, { is_selected: !source.is_selected }))}><i className="activity-dot" style={{ background: source.color }}/>{source.name}{(source.read_only || source.source_type === 'google') && <small className="badge">只读</small>}</button>)}</div>
   {sources.error && <LoadError error={sources.error} retry={() => void sources.refetch()}/>}{events.error && <LoadError error={events.error} retry={() => void events.refetch()}/>}
-  {failure && <p className="feedback error" role="alert">{failure}</p>}{busy && <p className="calendar-save-status muted" role="status">保存中…</p>}
-  {(sources.isPending || events.isPending) ? <p className="calendar-loading" role="status">正在加载日程…</p> : view === 'month'
-   ? <MonthGridView days={range.days} month={date.slice(0, 7)} occurrences={occurrences} onSelectDay={day => navigate('week', day)} onOpen={open} disabled={locked}/>
-   : <TimeGridView key={view} days={range.days} occurrences={occurrences} disabled={locked || !!events.error} canCreate={writable} onCreate={create} onOpen={open} onReschedule={reschedule}/>}
+  {failure && <p className="feedback error" role="alert">{failure}</p>}{busy && <p className="feedback action-toast action-toast-delayed" role="status">保存中…</p>}
+  {((sources.isPending && !sources.data) || (events.isPending && !events.data)) ? <p className="calendar-loading" role="status">正在加载日程…</p> : view === 'month'
+   ? <MonthGridView days={range.days} month={date.slice(0, 7)} occurrences={occurrences} onSelectDay={day => navigate('week', day)} onOpen={open} disabled={locked || events.isPlaceholderData}/>
+   : <TimeGridView days={range.days} occurrences={occurrences} scrollPosition={timeGridScroll} disabled={locked || events.isPlaceholderData || !!events.error} canCreate={writable} onCreate={create} onOpen={open} onReschedule={reschedule}/>}
   {editor && <EventModal key={editor.item ? occurrenceKey(editor.item) + ':' + (editor.scope ?? '') : 'create'} {...editor} sources={sources.data ?? []} busy={busy} failure={failure} onSave={save} onDelete={requestDelete} onClose={() => setEditor(null)}/>}
   {detail && <ReadOnlyDetailModal item={detail} onClose={() => setDetail(null)}/>}
   {scopeAction && <RecurrenceScopeDialog item={scopeAction.item} action={{ edit: '编辑', drop: '改期', delete: '删除' }[scopeAction.kind]} busy={busy} onChoose={chooseScope} onClose={cancelScope}/>}

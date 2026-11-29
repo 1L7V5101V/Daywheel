@@ -27,6 +27,7 @@ export default function GoogleCalendarPanel() {
   next.delete('google_calendar');
   setSearchParams(next, { replace: true });
  }, [searchParams, setSearchParams]);
+ useEffect(() => { if (!feedback || feedback.failed) return; const timer = setTimeout(() => setFeedback(null), 3000); return () => clearTimeout(timer); }, [feedback]);
  async function run(name: string, action: () => Promise<Feedback | null>) {
   if (running.current) return;
   running.current = true;
@@ -40,7 +41,7 @@ export default function GoogleCalendarPanel() {
   await queryClient.invalidateQueries({ queryKey: ['calendar'] });
  }
  const current = status.data;
- const actionFeedback = feedback && <p role={feedback.failed ? 'alert' : 'status'} className={feedback.failed ? 'feedback error' : 'feedback'}>{feedback.message}</p>;
+ const actionFeedback = (toast = false) => feedback && <p role={feedback.failed ? 'alert' : 'status'} className={(feedback.failed ? 'feedback error' : 'feedback') + (toast ? ' action-toast' : '')}>{feedback.message}</p>;
  return <section className="settings-panel google-calendar-panel">
   <div className="panel-heading"><h2>Google Calendar</h2><p>单向同步 Google 日程，在 Daywheel 查看并接收提醒。导入的日程为只读。</p></div>
   <div className="panel-body" aria-busy={busy}>
@@ -85,7 +86,7 @@ export default function GoogleCalendarPanel() {
      </li>)}</ul>
     </div>}
    </>}
-   {!confirmDisconnect && actionFeedback}
+   {!confirmDisconnect && actionFeedback(true)}
    {confirmDisconnect && <CalendarDialog title="断开 Google Calendar 连接？" onClose={() => setConfirmDisconnect(false)} busy={busy}>
     <p>断开后将停止同步。已经开始的导入日程仍然可见，尚未开始的导入日程及待发送提醒将被移除。</p>
     <div className="actions"><button type="button" autoFocus disabled={busy} onClick={() => setConfirmDisconnect(false)}>取消</button><button type="button" className="danger" disabled={busy} onClick={() => void run('disconnect', async () => {
@@ -94,7 +95,7 @@ export default function GoogleCalendarPanel() {
      setConfirmDisconnect(false);
      return { message: 'Google Calendar 已断开连接，已开始的导入日程已保留。', failed: false };
     })}>{operation === 'disconnect' ? '正在断开…' : '确认断开连接'}</button></div>
-    {actionFeedback}
+    {actionFeedback(false)}
    </CalendarDialog>}
   </div>
  </section>;

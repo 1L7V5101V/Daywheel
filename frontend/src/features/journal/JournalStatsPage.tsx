@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { journalApi, type JournalSummary } from '../../api/journal';
 import { LoadError } from '../../components/shared/Feedback';
@@ -21,16 +21,16 @@ export default function JournalStatsPage() {
  const [archived, setArchived] = useState(false);
  const [notice, setNotice] = useState('');
  const ids = (selection ?? (items.data ?? []).filter(item => !item.archived_at).slice(0, 1).map(item => item.id)).filter(id => items.data?.some(item => item.id === id));
- const stats = useQuery({ queryKey: ['journal', 'stats', month, year, ids], queryFn: () => journalApi.stats(month ?? '', year ?? '', ids), enabled: !!items.data });
+ const stats = useQuery({ queryKey: ['journal', 'stats', month, year, ids], queryFn: () => journalApi.stats(month ?? '', year ?? '', ids), enabled: !!items.data, placeholderData: keepPreviousData });
  const data = stats.data;
  function toggle(id: string) { const next = toggleJournalItem(ids, id); setNotice(next === ids ? '最多选择 5 项' : ''); setSelection(next); }
  const drill = (date: string) => { if (canRecord(date, data?.server_today)) navigate(journalHref(date)); };
- return <section className="module-page journal-page"><JournalHeader/>
+ return <section className="module-page journal-page" aria-busy={stats.isFetching}><JournalHeader/>
   <nav className="journal-filters" aria-label="筛选日志项">{(items.data ?? []).filter(item => !item.archived_at).map(item => <button key={item.id} aria-pressed={ids.includes(item.id)} onClick={() => toggle(item.id)}><i className="activity-dot" style={{ background: item.color }}/>{item.name}</button>)}<button aria-expanded={archived} onClick={() => setArchived(!archived)}>已归档</button>{archived && <div className="journal-archived"><span className="muted">已归档</span>{(items.data ?? []).filter(item => item.archived_at).map(item => <button key={item.id} aria-pressed={ids.includes(item.id)} onClick={() => toggle(item.id)}><i className="activity-dot" style={{ background: item.color }}/>{item.name}</button>)}</div>}</nav>
-  {notice && <p role="status" className="feedback">{notice}</p>}{items.error && <LoadError error={items.error} retry={() => void items.refetch()}/>}{stats.error && <LoadError error={stats.error} retry={() => void stats.refetch()}/>}{(items.isPending || stats.isPending) && <p role="status">正在读取统计…</p>}
+  {notice && <p role="status" className="feedback">{notice}</p>}{items.error && <LoadError error={items.error} retry={() => void items.refetch()}/>}{stats.error && <LoadError error={stats.error} retry={() => void stats.refetch()}/>}{((items.isPending && !items.data) || (stats.isPending && !stats.data)) && <p role="status">正在读取统计…</p>}
   {!ids.length && items.data && <p className="feedback">请选择日志项查看统计，可叠加对比最多 5 项。</p>}
   {data && ids.length > 0 && <>
-   <section className="journal-stats-section"><div className="journal-toolbar"><h2>月度日历</h2><div className="actions"><button disabled={data.month === '0001-01'} onClick={() => setMonth(shiftMonth(data.month, -1))}>上月</button><span className="font-mono-time">{data.month}</span><button onClick={() => setMonth(data.server_today.slice(0, 7))}>本月</button><button disabled={data.month === '9999-12'} onClick={() => setMonth(shiftMonth(data.month, 1))}>下月</button></div></div>
+   <section className="journal-stats-section"><div className="journal-toolbar"><h2>月度日历</h2><div className="actions"><button disabled={(month ?? data.month) === '0001-01'} onClick={() => setMonth(previous => shiftMonth(previous ?? data.month, -1))}>上月</button><span className="font-mono-time">{data.month}</span><button onClick={() => setMonth(data.server_today.slice(0, 7))}>本月</button><button disabled={(month ?? data.month) === '9999-12'} onClick={() => setMonth(previous => shiftMonth(previous ?? data.month, 1))}>下月</button></div></div>
     <div className="journal-month">{'一二三四五六日'.split('').map(day => <span className="journal-weekday" key={day}>周{day}</span>)}{weekGrid(...monthRange(data.month)).flat().map((date, index) => {
      if (!date) return <span key={'blank' + index}/>;
      const counts = data.month_days.find(day => day.date === date)?.counts ?? {};
@@ -40,7 +40,7 @@ export default function JournalStatsPage() {
      return <button key={date} className="journal-month-day" disabled={!canRecord(date, data.server_today)} style={{ background: single ? countColor(counts[single.id] ?? 0, data.month_max_counts[single.id] ?? 0, single.color) : 'var(--hover)' }} title={title} aria-label={title} onClick={() => drill(date)}><span className="font-mono-time">{Number(date.slice(8))}</span>{!single && <span className="journal-hits">{hits.map(item => <i key={item.id} style={{ background: item.color }}/>)}</span>}</button>;
     })}</div>
    </section>
-   <section className="journal-stats-section"><h2>年度热力图</h2><HeatmapGrid from={data.year + '-01-01'} to={data.year + '-12-31'} today={data.server_today} year={Number(data.year)} onYearChange={value => { if (value >= 1 && value <= 9999) setYear(String(value).padStart(4, '0')); }} rows={data.year_series.map(series => ({ id: series.item_id, name: series.name, color: series.color, maxValue: series.max_count, days: series.days.map(day => ({ date: day.date, value: day.count })) }))} formatValue={(value, _date, row) => `${row.name} ${value} 次`} onSelectDate={drill} legend={(row, max) => <><span>0 次</span>{(max <= 1 ? [0, 4] : [0, 1, 2, 3, 4]).map(level => <i key={level} style={{ background: heatColor(level, row.color) }}/>)}<span>{max} 次</span></>}/></section>
+   <section className="journal-stats-section"><h2>年度热力图</h2><HeatmapGrid from={data.year + '-01-01'} to={data.year + '-12-31'} today={data.server_today} year={Number(year ?? data.year)} onYearChange={value => { if (value >= 1 && value <= 9999) setYear(String(value).padStart(4, '0')); }} rows={data.year_series.map(series => ({ id: series.item_id, name: series.name, color: series.color, maxValue: series.max_count, days: series.days.map(day => ({ date: day.date, value: day.count })) }))} formatValue={(value, _date, row) => `${row.name} ${value} 次`} onSelectDate={drill} legend={(row, max) => <><span>0 次</span>{(max <= 1 ? [0, 4] : [0, 1, 2, 3, 4]).map(level => <i key={level} style={{ background: heatColor(level, row.color) }}/>)}<span>{max} 次</span></>}/></section>
    <section className="journal-stats-section"><h2>汇总指标</h2><Summary title={data.month + ' 月度'} summary={data.month_summary} count={data.items.length}/><Summary title={data.year + ' 年度'} summary={data.year_summary} count={data.items.length}/></section>
   </>}
  </section>;

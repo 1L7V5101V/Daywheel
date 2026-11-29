@@ -17,10 +17,11 @@ type Selection = { day: string; start: number; end: number };
 const minuteLabel = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(Math.floor(min % 60)).padStart(2, '0')}`;
 const selectionBounds = (a: number, b: number) => ({ start: Math.min(a, b), end: Math.min(1440, Math.max(Math.min(a, b) + 15, a, b)) });
 
-export default function TimeGridView({ days, occurrences, disabled, canCreate, onCreate, onOpen, onReschedule }: {
+export default function TimeGridView({ days, occurrences, disabled, canCreate, onCreate, onOpen, onReschedule, scrollPosition }: {
  days: string[]; occurrences: CalendarOccurrence[]; disabled: boolean; canCreate: boolean;
  onCreate: (prefill: EventPrefill) => void; onOpen: (item: CalendarOccurrence) => void;
  onReschedule: (item: CalendarOccurrence, patch: RangePatch) => void;
+ scrollPosition?: { current: number | null };
 }) {
  const scroll = useRef<HTMLDivElement>(null), grid = useRef<HTMLDivElement>(null), gesture = useRef<Gesture | null>(null);
  const [now, setNow] = useState(() => new Date());
@@ -31,7 +32,7 @@ export default function TimeGridView({ days, occurrences, disabled, canCreate, o
  useEffect(() => { const timer = window.setInterval(() => setNow(new Date()), 30000); return () => window.clearInterval(timer); }, []);
  useEffect(() => () => { if (gesture.current?.timer !== undefined) clearTimeout(gesture.current.timer); }, []);
  useEffect(() => {
-  if (scroll.current) scroll.current.scrollTop = (todayVisible ? Math.max(0, new Date().getHours() - 2) : 7.5) * HOUR_HEIGHT;
+  if (scroll.current) scroll.current.scrollTop = scrollPosition?.current ?? (todayVisible ? Math.max(0, new Date().getHours() - 2) : 7.5) * HOUR_HEIGHT;
   // Initial mount only; date navigation retains the user's scroll position.
  }, []);
  const visible = occurrences.map(item => preview?.key === occurrenceKey(item) ? { ...item, ...preview.patch } : item);
@@ -125,7 +126,7 @@ export default function TimeGridView({ days, occurrences, disabled, canCreate, o
   } else if (!active.moved) onOpen(active.item!);
  }
  function keyboardSlot(day: string, minute: number) { if (!disabled && canCreate) createSelection(day, minute, Math.min(1440, minute + 60)); }
- return <div className={`calendar-grid-scroll${days.length === 1 ? ' is-day-view' : ''}`} ref={scroll}>
+ return <div className={`calendar-grid-scroll${days.length === 1 ? ' is-day-view' : ''}`} ref={scroll} onScroll={event => { if (scrollPosition) scrollPosition.current = event.currentTarget.scrollTop; }}>
   <div className={touchDragging ? 'calendar-time-grid is-touch-dragging' : 'calendar-time-grid'} style={{ '--day-count': days.length } as CSSProperties} ref={grid}
    onPointerMove={move} onPointerUp={event => finish(event)} onPointerCancel={event => finish(event, true)}
    onLostPointerCapture={event => { if (gesture.current) finish(event, true); }}

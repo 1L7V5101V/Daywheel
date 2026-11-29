@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { GripVertical } from 'lucide-react';
 import { journalApi, type JournalItem, type JournalEntries } from '../../api/journal';
@@ -16,7 +16,7 @@ export default function JournalPage() {
  const date = selectedDate(search.toString(), initialToday ?? localDate());
  const week = journalWeek(date);
  const items = useQuery({ queryKey: ['journal', 'items'], queryFn: () => journalApi.items(true) });
- const entries = useQuery({ queryKey: ['journal', 'entries', week[0]], queryFn: () => journalApi.entries(week[0], week[6]) });
+ const entries = useQuery({ queryKey: ['journal', 'entries', week[0]], queryFn: () => journalApi.entries(week[0], week[6]), placeholderData: keepPreviousData });
  useEffect(() => { if (entries.data) setInitialToday(entries.data.server_today); }, [entries.data]);
  const [manage, setManage] = useState(false);
  const [archived, setArchived] = useState(false);
@@ -27,7 +27,7 @@ export default function JournalPage() {
  const [dragging, setDragging] = useState<string>();
  const drag = useRef<{ id: string; x: number; y: number } | undefined>(undefined);
  const today = entries.data?.server_today;
- const writable = canRecord(date, today) && !entries.isFetching && !entries.error;
+ const writable = canRecord(date, today) && !entries.isPlaceholderData && !entries.error;
  const active = (items.data ?? []).filter(item => !item.archived_at).sort((a, b) => a.display_order - b.display_order);
  const visible = archived ? (items.data ?? []).filter(item => item.archived_at) : active;
  const refresh = () => queryClient.invalidateQueries({ queryKey: ['journal'] });
@@ -42,14 +42,14 @@ export default function JournalPage() {
   if (from < 0 || to < 0) return; ids.splice(from, 1); ids.splice(to, 0, source);
   void save(() => journalApi.order(ids));
  }
- return <section className="module-page journal-page"><JournalHeader/>
+ return <section className="module-page journal-page" aria-busy={busy || entries.isFetching}><JournalHeader/>
   <div className="journal-toolbar"><div className="actions"><button onClick={() => setSearch({ date: shiftDate(date, -7) })} aria-label="上一周">上一周</button><button disabled={!today} onClick={() => today && setSearch({ date: today })}>今天</button><button onClick={() => setSearch({ date: shiftDate(date, 7) })} aria-label="下一周">下一周</button></div><label>跳转日期<input type="date" value={date} max={today} onChange={e => e.target.value && setSearch({ date: e.target.value })}/></label></div>
   <nav className="journal-week" aria-label="周历">{week.map((day, i) => <button key={day} disabled={!canRecord(day, today)} aria-current={day === date ? 'date' : undefined} onClick={() => setSearch({ date: day })}><span>周{'一二三四五六日'[i]}</span><strong className="font-mono-time">{Number(day.slice(8))}</strong><i className={entries.data?.recorded_dates.includes(day) ? 'recorded' : ''}/></button>)}</nav>
   <div className="journal-toolbar"><p className="font-mono-time">{date}</p><button aria-pressed={manage} onClick={() => { setManage(!manage); setArchived(false); }}>{manage ? '完成管理' : '管理'}</button></div>
-  {!writable && entries.data && <p className="muted">{date > entries.data.server_today ? '未来日期仅供查看，不能打卡或清空。' : '正在读取当日记录…'}</p>}
+  {entries.data && date > entries.data.server_today && <p className="muted">未来日期仅供查看，不能打卡或清空。</p>}
   {message && <p className="feedback error" role="alert">{message}</p>}
   {items.error && <LoadError error={items.error} retry={() => void items.refetch()}/>}{entries.error && <LoadError error={entries.error} retry={() => void entries.refetch()}/>}
-  {(items.isPending || entries.isPending) && <p role="status">正在读取身体日志…</p>}
+  {((items.isPending && !items.data) || (entries.isPending && !entries.data)) && <p role="status">正在读取身体日志…</p>}
   {manage && <button aria-pressed={archived} onClick={() => setArchived(!archived)}>{archived ? '查看活跃项目' : '查看已归档'}</button>}
   <div className="journal-list">{visible.map(item => {
    const count = entries.data?.entries.find(entry => entry.item_id === item.id && entry.entry_date === date)?.count ?? 0;
