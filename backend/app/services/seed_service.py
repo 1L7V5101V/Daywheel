@@ -1,7 +1,7 @@
 from uuid import uuid4
 from sqlalchemy import select
 from fastapi import HTTPException
-from app.models import User, UserSettings, ActivityCategory, ActivityType, JournalItem
+from app.models import User, UserSettings, ActivityCategory, ActivityType, JournalItem, Calendar
 
 CATEGORIES = [
     ("生存必需", "#A3B8D1", ["睡觉", "吃饭", "洗漱"]),
@@ -23,6 +23,7 @@ def seed(session, username, password_hash, timezone, now):
     session.add(user)
     session.flush()
     session.add(UserSettings(user_id=user.id, primary_timezone=timezone, updated_at=now))
+    ensure_local_calendar(session, user.id, now)
     display_order = 0
     for order, (name, color, types) in enumerate(CATEGORIES):
         category = ActivityCategory(id=new_id(), user_id=user.id, name=name, color=color, sort_order=order, created_at=now, updated_at=now)
@@ -34,3 +35,14 @@ def seed(session, username, password_hash, timezone, now):
     for order, (name, icon) in enumerate(zip(JOURNAL_NAMES, ["☕", "💧", "🍷", "🤕", "🥛", "📱", "📖", "🍽️"])):
         session.add(JournalItem(id=new_id(), user_id=user.id, name=name, normalized_name=name.strip().lower(), icon=icon, color=CATEGORIES[order % 6][1], display_order=order, created_at=now, updated_at=now))
     return user
+
+
+def ensure_local_calendar(db, user_id, now):
+    calendar = db.scalar(select(Calendar).where(Calendar.user_id == user_id, Calendar.is_primary_local == 1))
+    if calendar is None:
+        calendar = Calendar(id=new_id(), user_id=user_id, source_type='local', name='个人日程',
+                            color='#A3B8D1', is_primary_local=1, is_selected=1, read_only=0,
+                            is_google_primary=0, created_at=now, updated_at=now, version=1)
+        db.add(calendar)
+        db.flush()
+    return calendar

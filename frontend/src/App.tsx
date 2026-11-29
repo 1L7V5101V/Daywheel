@@ -1,3 +1,4 @@
+import CalendarPage from './features/calendar/CalendarPage';
 import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Navigate, Route, Routes } from 'react-router-dom';
@@ -21,5 +22,5 @@ export default function App() {
  if(auth.isPending) return <main className="loading" role="status">正在连接 Daywheel…</main>;
  if(auth.error) return <main className="loading"><LoadError error={auth.error} retry={()=>void auth.refetch()}/></main>;
  if(!auth.data.user) return <AuthPage initialized={auth.data.initialized}/>;
- return <Shell user={auth.data.user} settings={settings.data}>{settings.error && <LoadError error={settings.error} retry={()=>void settings.refetch()}/>}<Routes><Route path="/timewheel/history" element={<TimeWheelHistoryPage/>}/><Route path="/timewheel" element={<TimeWheelPage/>}/><Route path="/todo" element={<TodoPage/>}/><Route path="/journal" element={<JournalPage/>}/><Route path="/journal/stats" element={<JournalStatsPage/>}/><Route path="/settings" element={<SettingsPage user={auth.data.user}/>}/><Route path="*" element={<Navigate to="/timewheel" replace/>}/></Routes></Shell>;
+ return <Shell user={auth.data.user} settings={settings.data}>{settings.error && <LoadError error={settings.error} retry={()=>void settings.refetch()}/>}<Routes><Route path="/timewheel/history" element={<TimeWheelHistoryPage/>}/><Route path="/timewheel" element={<TimeWheelPage/>}/><Route path="/calendar" element={<CalendarPage/>}/><Route path="/todo" element={<TodoPage/>}/><Route path="/journal" element={<JournalPage/>}/><Route path="/journal/stats" element={<JournalStatsPage/>}/><Route path="/settings" element={<SettingsPage user={auth.data.user}/>}/><Route path="*" element={<Navigate to="/timewheel" replace/>}/></Routes></Shell>;
 }

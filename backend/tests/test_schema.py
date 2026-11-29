@@ -9,8 +9,8 @@ from app.db.session import make_engine, immediate_transaction
 from app.db.base import Base
 from app.models import User
 
-TABLES = {"users", "user_settings", "sessions", "personal_access_tokens", "push_subscriptions", "reminder_dispatch_logs", "activity_categories", "activity_types", "activity_records", "todo_items", "journal_items", "journal_entries"}
-INDEXES = {"idx_sessions_user", "idx_pat_user", "idx_push_user", "idx_categories_user", "idx_types_user_display", "idx_types_category", "idx_records_active_range", "idx_records_active_end", "uq_todo_active_incomplete_title", "idx_todo_incomplete_order", "idx_todo_completed_order", "uq_journal_active_name", "idx_journal_items_order", "idx_journal_entries_date", "idx_journal_entries_item_date"}
+TABLES = {"calendars", "calendar_events", "calendar_reminders", "google_accounts", "google_sync_states", "users", "user_settings", "sessions", "personal_access_tokens", "push_subscriptions", "reminder_dispatch_logs", "activity_categories", "activity_types", "activity_records", "todo_items", "journal_items", "journal_entries"}
+INDEXES = {"uq_calendars_user_primary_local", "uq_calendars_user_google_ext", "idx_calendars_user", "idx_calendar_events_user_timed", "idx_calendar_events_user_allday", "idx_calendar_events_master", "uq_calendar_events_master_occ", "uq_calendar_events_external", "idx_calendar_reminders_due", "idx_calendar_reminders_event", "idx_google_sync_user", "idx_sessions_user", "idx_pat_user", "idx_push_user", "idx_categories_user", "idx_types_user_display", "idx_types_category", "idx_records_active_range", "idx_records_active_end", "uq_todo_active_incomplete_title", "idx_todo_incomplete_order", "idx_todo_completed_order", "uq_journal_active_name", "idx_journal_items_order", "idx_journal_entries_date", "idx_journal_entries_item_date"}
 
 def test_migration_metadata_and_pragmas(config):
     engine=make_engine(config.db_path)
@@ -100,3 +100,47 @@ def test_migration_roundtrip(config):
         assert set(inspect(engine).get_table_names())==TABLES | {"alembic_version"}
     finally:
         engine.dispose()
+
+
+def test_calendar_metadata_matches_migration(config, tmp_path):
+    """Compare actual DDL from both paths, including checks and partial indexes."""
+    import re
+    from sqlalchemy import create_engine
+    engine = make_engine(config.db_path)
+    metadata_engine = create_engine('sqlite:///' + (tmp_path / 'metadata.db').as_posix())
+    calendar_tables = {'calendars','calendar_events','calendar_reminders','google_accounts','google_sync_states'}
+
+    def normalized(value):
+        return re.sub(r'[\s()]', '', str(value)).lower()
+
+    def foreign_keys(inspector, table):
+        # SQLAlchemy's SQLite SQL parser loses ON DELETE options for inline
+        # REFERENCES. PRAGMA reports the rules SQLite actually enforces.
+        with inspector.bind.connect() as connection:
+            return {(f[3], f[2], f[4], f[5], f[6])
+                    for f in connection.exec_driver_sql(f'PRAGMA foreign_key_list({table})')}
+
+    def indexes(inspector, table):
+        return {(i['name'], tuple(i['column_names']), bool(i['unique']), normalized(i['dialect_options'].get('sqlite_where', '')))
+                for i in inspector.get_indexes(table)}
+
+    try:
+        Base.metadata.create_all(metadata_engine)
+        actual, expected = inspect(engine), inspect(metadata_engine)
+        for table in calendar_tables:
+            actual_columns = {c['name']: c for c in actual.get_columns(table)}
+            expected_columns = {c['name']: c for c in expected.get_columns(table)}
+            assert actual_columns.keys() == expected_columns.keys()
+            for name, column in actual_columns.items():
+                other = expected_columns[name]
+                assert normalized(column['default']) == normalized(other['default'])
+                assert column['type']._type_affinity == other['type']._type_affinity
+                if not column['primary_key']:
+                    assert column['nullable'] == other['nullable']
+            assert foreign_keys(actual, table) == foreign_keys(expected, table)
+            assert indexes(actual, table) == indexes(expected, table)
+            assert {normalized(c['sqltext']) for c in actual.get_check_constraints(table)} == {normalized(c['sqltext']) for c in expected.get_check_constraints(table)}
+            assert {tuple(c['column_names']) for c in actual.get_unique_constraints(table)} == {tuple(c['column_names']) for c in expected.get_unique_constraints(table)}
+    finally:
+        engine.dispose()
+        metadata_engine.dispose()

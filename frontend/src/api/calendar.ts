@@ -1,0 +1,66 @@
+import { ApiError, http } from './client';
+
+export interface CalendarSource {
+ id: string; user_id: string; source_type: 'local' | 'google'; name: string; color: string;
+ is_primary_local: boolean; is_selected: boolean; read_only: boolean;
+ external_id: string | null; external_summary: string | null; is_google_primary: boolean;
+ created_at: string; updated_at: string; version: number;
+}
+export interface CalendarUpdateInput { name?: string; color?: string; is_selected?: boolean }
+export interface RecurrenceRule {
+ freq: 'daily' | 'weekly' | 'monthly' | 'yearly'; interval: number;
+ end_type: 'never' | 'until' | 'count'; until_date?: string | null; count?: number | null;
+}
+export type ReminderSpec = { minutes_before: number } | { days_before: number; time_hhmm: string; timezone: string };
+export interface CalendarOccurrence {
+ id: string; master_id: string | null; event_id: string; occurrence_date: string;
+ is_recurring: boolean; is_exception: boolean; read_only: boolean;
+ calendar_id: string; calendar_name: string; calendar_source_type: string; color: string;
+ title: string; description: string; location: string; is_all_day: boolean;
+ start_at: string | null; end_at: string | null; start_date: string | null; end_date: string | null;
+ event_timezone: string; recurrence: RecurrenceRule | null; reminders: ReminderSpec[];
+ display_from_at: string | null; display_from_date: string | null; external_html_link: string | null; version: number;
+}
+export interface CalendarEventsResponse { occurrences: CalendarOccurrence[]; range_start: string; range_end: string; timezone: string }
+export interface CalendarEventCreateInput {
+ calendar_id?: string | null; title: string; description?: string; location?: string; color?: string | null;
+ is_all_day?: boolean; start_at?: string | null; end_at?: string | null; start_date?: string | null; end_date?: string | null;
+ event_timezone?: string | null; recurrence?: RecurrenceRule | null; reminders?: ReminderSpec[] | null;
+}
+export interface CalendarDeleteParams { scope?: 'single' | 'this_and_following'; occurrence_date?: string }
+export interface CalendarEventUpdateInput extends Omit<Partial<CalendarEventCreateInput>, 'calendar_id' | 'event_timezone'>, CalendarDeleteParams { event_timezone?: string }
+export interface CalendarEventDetail {
+ id: string; user_id: string; calendar_id: string; title: string; description: string; location: string; color: string | null;
+ is_all_day: boolean; start_at: string | null; end_at: string | null; start_date: string | null; end_date: string | null;
+ event_timezone: string; recurrence: RecurrenceRule | null; reminders: ReminderSpec[];
+ recurring_master_id: string | null; original_occurrence_date: string | null; is_cancelled_exception: boolean;
+ external_event_id: string | null; external_etag: string | null; external_updated_at: string | null; external_html_link: string | null;
+ display_from_at: string | null; display_from_date: string | null; created_at: string; updated_at: string; deleted_at: string | null; version: number;
+}
+export interface CalendarEventsParams { from: string; to: string; tz?: string | null; calendar_id?: string | null; include_unselected?: boolean | null }
+function query(params: object): string {
+ const search = new URLSearchParams();
+ for (const [key, value] of Object.entries(params)) if (value != null) search.set(key, String(value));
+ return search.size ? '?' + search : '';
+}
+const eventPath = (id: string) => '/calendar/events/' + encodeURIComponent(id);
+export const calendarApi = {
+ calendars: () => http<CalendarSource[]>('/calendar/calendars'),
+ updateCalendar: (id: string, body: CalendarUpdateInput) => http<CalendarSource>('/calendar/calendars/' + encodeURIComponent(id), 'PATCH', body),
+ events: (params: CalendarEventsParams) => http<CalendarEventsResponse>('/calendar/events' + query(params)),
+ event: (id: string) => http<CalendarEventDetail>(eventPath(id)),
+ createEvent: (body: CalendarEventCreateInput) => http<CalendarEventDetail>('/calendar/events', 'POST', body),
+ updateEvent: (id: string, body: CalendarEventUpdateInput) => http<CalendarEventDetail>(eventPath(id), 'PATCH', body),
+ deleteEvent: (id: string, params: CalendarDeleteParams = {}) => http<void>(eventPath(id) + query(params), 'DELETE'),
+};
+export function calendarFailure(error: unknown): string {
+ if (error instanceof ApiError) {
+  if (error.detail?.code === 'CALENDAR_READ_ONLY') return '未保存：此日历为只读，无法修改日程。';
+  if (error.detail?.code === 'RECURRENCE_SCOPE_REQUIRED') return '未保存：请选择仅此次或此次及以后。';
+  if (error.status === 0) return '未保存：连接中断，请检查网络并刷新确认结果。';
+  if (error.status >= 500) return '未保存：服务器暂时无法处理，请稍后重试。';
+  if (error.status === 422) return '未保存：请检查日程日期、时间和重复规则。';
+  return error.message.startsWith('未保存：') ? error.message : '未保存：' + error.message;
+ }
+ return '未保存：操作失败，请检查网络后重试。';
+}

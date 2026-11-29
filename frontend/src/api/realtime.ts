@@ -2,7 +2,7 @@ export interface Reminder {
  type: 'notification.reminder'; reminder_type: string; title: string; body: string; target_path: string; timestamp: string;
 }
 type Cache = { invalidateQueries: (filters: { queryKey: readonly string[]; refetchType?: 'active' }) => unknown };
-const modules: Record<string, string> = { timewheel: 'timewheel', todo: 'todos', journal: 'journal', settings: 'settings' };
+const modules: Record<string, string> = { timewheel: 'timewheel', todo: 'todos', journal: 'journal', calendar: 'calendar', settings: 'settings' };
 export function websocketUrl(location: Pick<Location, 'protocol' | 'host'>): string {
  return `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/api/v1/ws`;
 }

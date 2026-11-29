@@ -10,12 +10,12 @@ assert.equal(realtime.websocketUrl({protocol:'http:',host:'localhost:5173'}),'ws
 assert.deepEqual([0,1,2,3,4,5,99].map(realtime.reconnectDelay),[1000,2000,4000,8000,16000,30000,30000]);
 const invalidations=[], notices=[];
 const cache={invalidateQueries:filters=>invalidations.push(filters)};
-for(const [module,key] of Object.entries({timewheel:'timewheel',todo:'todos',journal:'journal',settings:'settings'})) {
+for(const [module,key] of Object.entries({timewheel:'timewheel',todo:'todos',journal:'journal',calendar:'calendar',settings:'settings'})) {
  realtime.handleRealtimeMessage(JSON.stringify({type:'sync.changed',module}),cache,r=>notices.push(r));
  assert.deepEqual(invalidations.at(-1),{queryKey:[key]});
 }
 for(const raw of ['{','null','{}','{"type":"sync.changed","module":"__proto__"}']) realtime.handleRealtimeMessage(raw,cache,r=>notices.push(r));
-assert.equal(invalidations.length,4);
+assert.equal(invalidations.length,5);
 const reminder={type:'notification.reminder',reminder_type:'journal_daily',title:'日志提醒',body:'记一下今天',target_path:'/journal',timestamp:'2026-11-28T12:00:00Z'};
 realtime.handleRealtimeMessage(JSON.stringify(reminder),cache,r=>notices.push(r));
 assert.deepEqual(notices,[reminder]);
@@ -39,8 +39,8 @@ socket.onmessage({data:'{"type":"pong"}'});intervals.values().next().value.fn();
 socket.close();assert.equal(intervals.size,0);assert.equal(timers.values().next().value.delay,1000);
 let retry=timers.values().next().value;timers.clear();retry.fn();socket=sockets.at(-1);socket.onclose({code:1006});assert.equal(timers.values().next().value.delay,2000);
 retry=timers.values().next().value;timers.clear();retry.fn();socket=sockets.at(-1);socket.onopen();
-assert.deepEqual(invalidations.slice(-4).map(x=>x.queryKey[0]),['timewheel','todos','journal','settings']);
-assert.ok(invalidations.slice(-4).every(x=>x.refetchType==='active'));
+assert.deepEqual(invalidations.slice(-5).map(x=>x.queryKey[0]),['timewheel','todos','journal','calendar','settings']);
+assert.ok(invalidations.slice(-5).every(x=>x.refetchType==='active'));
 socket.onclose({code:4401});assert.equal(unauthorized,1);assert.equal(timers.size,0);stop();assert.equal(intervals.size,0);
 const cleanup=realtime.connectRealtime(cache,()=>{},()=>{});socket=sockets.at(-1);socket.onopen();socket.close();assert.equal(timers.size,1);cleanup();assert.equal(timers.size,0);assert.equal(socket.onclose,null);
 Object.assign(globalThis,originals);

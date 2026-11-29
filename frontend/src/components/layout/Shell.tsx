@@ -1,13 +1,13 @@
 import RealtimeReminders from './RealtimeReminders';
 import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { CircleDashed, ListTodo, Heart, Settings as SettingsIcon, LogOut } from 'lucide-react';
+import { CalendarDays, CircleDashed, ListTodo, Heart, Settings as SettingsIcon, LogOut } from 'lucide-react';
 import { api } from '../../api';
 import { queryClient } from '../../api/client';
 import type { Settings, User } from '../../api/types';
 import { deviceTimezone } from '../../lib/theme';
 import { useAction } from '../shared/Feedback';
-const links=[{path:'/timewheel',title:'时间轮',icon:CircleDashed},{path:'/todo',title:'待办',icon:ListTodo},{path:'/journal',title:'身体日志',icon:Heart},{path:'/settings',title:'设置',icon:SettingsIcon}];
+const links=[{path:'/timewheel',title:'时间轮',icon:CircleDashed},{path:'/calendar',title:'日历',icon:CalendarDays},{path:'/todo',title:'待办',icon:ListTodo},{path:'/journal',title:'身体日志',icon:Heart},{path:'/settings',title:'设置',icon:SettingsIcon}];
 export default function Shell({user,settings,children}:{user:User;settings?:Settings;children:ReactNode}) {
  const location=useLocation();const action=useAction();const [zone,setZone]=useState(deviceTimezone);const [dismissed,setDismissed]=useState('');
  useEffect(()=>{const detect=()=>setZone(deviceTimezone());window.addEventListener('focus',detect);return()=>window.removeEventListener('focus',detect);},[]);
