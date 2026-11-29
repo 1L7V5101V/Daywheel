@@ -1,62 +1,97 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { calendarApi, calendarFailure, type CalendarOccurrence, type CalendarDeleteParams, type RecurrenceRule } from '../../api/calendar';
+import { useSearchParams } from 'react-router-dom';
+import { calendarApi, calendarFailure, type CalendarEventCreateInput, type CalendarEventUpdateInput, type CalendarOccurrence } from '../../api/calendar';
 import { queryClient } from '../../api/client';
 import { LoadError } from '../../components/shared/Feedback';
-import { localDate, toWholeSecondIso } from '../../lib/timewheel';
-import { shiftDate } from '../../lib/calendar';
-import { groupOccurrencesByDay, weekBounds } from '../../lib/calendarEvents';
+import { localDate } from '../../lib/timewheel';
+import { buildUpdatePayload, computeRescheduledRange, occurrenceKey, parseCalendarView, shiftAnchor, viewRangeBounds, type CalendarView } from '../../lib/calendarGrid';
+import EventModal, { CalendarDialog, ReadOnlyDetailModal, RecurrenceScopeDialog, type EventPrefill, type EventScope } from './EventModal';
+import TimeGridView from './TimeGridView';
+import MonthGridView from './MonthGridView';
+
+type PendingDrop = { item: CalendarOccurrence; patch: Pick<CalendarEventUpdateInput, 'start_at' | 'end_at'> };
+type ScopeAction = { kind: 'edit' | 'drop' | 'delete'; item: CalendarOccurrence };
+type Editor = { item?: CalendarOccurrence; scope?: EventScope; prefill: EventPrefill };
 
 export default function CalendarPage() {
- const [anchor, setAnchor] = useState(localDate);
- const [busy, setBusy] = useState(false), [failure, setFailure] = useState('');
- const [allDay, setAllDay] = useState(false), [freq, setFreq] = useState(''), [endType, setEndType] = useState('never');
- const [deleting, setDeleting] = useState<CalendarOccurrence | null>(null);
- const editor = useRef<HTMLDialogElement>(null), confirmation = useRef<HTMLDialogElement>(null);
- const week = weekBounds(anchor), tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+ const [search, setSearch] = useSearchParams();
+ const { view, date } = parseCalendarView(search.toString(), localDate());
+ const range = viewRangeBounds(view, date), tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+ const [busy, setBusy] = useState(false), busyRef = useRef(false), [failure, setFailure] = useState('');
+ const [editor, setEditor] = useState<Editor | null>(null), [detail, setDetail] = useState<CalendarOccurrence | null>(null);
+ const [scopeAction, setScopeAction] = useState<ScopeAction | null>(null), [deleting, setDeleting] = useState<CalendarOccurrence | null>(null);
+ const [pendingDrop, setPendingDrop] = useState<PendingDrop | null>(null);
  const sources = useQuery({ queryKey: ['calendar', 'sources'], queryFn: calendarApi.calendars });
- const events = useQuery({ queryKey: ['calendar', 'events', week.monday, tz], queryFn: () => calendarApi.events({ from: week.fromUtc, to: week.toUtc, tz }) });
- const groups = groupOccurrencesByDay(events.data?.occurrences ?? [], week.days, tz);
- const writable = sources.data?.filter(source => source.source_type === 'local' && !source.read_only) ?? [];
+ const events = useQuery({ queryKey: ['calendar', 'events', range.fromUtc, range.toUtc, tz], queryFn: () => calendarApi.events({ from: range.fromUtc, to: range.toUtc, tz }) });
+ const writable = sources.data?.some(source => source.source_type === 'local' && !source.read_only) ?? false;
+ const locked = busy || !!scopeAction || !!pendingDrop;
+ const occurrences = (events.data?.occurrences ?? []).map(item => pendingDrop && occurrenceKey(item) === occurrenceKey(pendingDrop.item) ? { ...item, ...pendingDrop.patch } : item);
+ function navigate(nextView: CalendarView, nextDate: string) {
+  const params = new URLSearchParams(search); params.set('view', nextView); params.set('date', nextDate); setSearch(params);
+ }
  async function mutate(action: () => Promise<unknown>, done?: () => void) {
-  setBusy(true); setFailure('');
-  try { await action(); done?.(); await queryClient.invalidateQueries({ queryKey: ['calendar'] }); }
-  catch (error) { setFailure(calendarFailure(error)); }
-  finally { setBusy(false); }
+  if (busyRef.current) return;
+  busyRef.current = true; setBusy(true); setFailure('');
+  try { await action(); await queryClient.invalidateQueries({ queryKey: ['calendar'] }); done?.(); }
+  catch (error) { setPendingDrop(null); setScopeAction(null); setFailure(calendarFailure(error)); }
+  finally { busyRef.current = false; setBusy(false); }
  }
- function create(event: FormEvent<HTMLFormElement>) {
-  event.preventDefault();
-  const data = new FormData(event.currentTarget), text = (key: string) => String(data.get(key) ?? '');
-  const start = text('start'), end = text('end');
-  if (allDay ? end < start : Date.parse(end) <= Date.parse(start)) { setFailure('未保存：结束时间须在开始之后，全天日程可在同日结束。'); return; }
-  const recurrence: RecurrenceRule | null = freq ? { freq: freq as RecurrenceRule['freq'], interval: Number(text('interval')), end_type: endType as RecurrenceRule['end_type'], ...(endType === 'until' ? { until_date: text('until') } : endType === 'count' ? { count: Number(text('count')) } : {}) } : null;
-  void mutate(() => calendarApi.createEvent({ calendar_id: text('calendar'), title: text('title').trim(), is_all_day: allDay, event_timezone: tz,
-   ...(allDay ? { start_date: start, end_date: end } : { start_at: toWholeSecondIso(start), end_at: toWholeSecondIso(end) }),
-   recurrence, location: text('location'), description: text('description') }), () => editor.current?.close());
+ function open(item: CalendarOccurrence) {
+  setFailure('');
+  if (item.read_only) setDetail(item);
+  else if (item.is_recurring) setScopeAction({ kind: 'edit', item });
+  else setEditor({ item, prefill: {} });
  }
- function remove(item: CalendarOccurrence, scope?: CalendarDeleteParams['scope']) {
-  void mutate(() => calendarApi.deleteEvent(item.event_id, scope ? { scope, occurrence_date: item.occurrence_date } : {}), () => { confirmation.current?.close(); setDeleting(null); });
+ function create(prefill?: EventPrefill) {
+  setFailure(''); setEditor({ prefill: prefill ?? { is_all_day: false, ...computeRescheduledRange({ targetDay: date, startMin: 540, endMin: 600 }) } });
  }
- const time = (value: string | null) => value ? new Intl.DateTimeFormat('zh-CN', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(value)) : '';
- const feedback = failure ? <p className="feedback error" role="alert">{failure}</p> : null;
+ function save(patch: CalendarEventCreateInput, recurrenceModified: boolean) {
+  if (!editor) return;
+  const item = editor.item;
+  const { calendar_id, event_timezone, ...update } = patch;
+  void mutate(() => item ? calendarApi.updateEvent(item.event_id, buildUpdatePayload({ item, scope: editor.scope, patch: update, recurrenceModified })) : calendarApi.createEvent(patch), () => setEditor(null));
+ }
+ function commitDrop(drop: PendingDrop, scope?: EventScope) {
+  void mutate(() => calendarApi.updateEvent(drop.item.event_id, buildUpdatePayload({ item: drop.item, scope, patch: drop.patch })), () => { setPendingDrop(null); setScopeAction(null); });
+ }
+ function reschedule(item: CalendarOccurrence, patch: PendingDrop['patch']) {
+  const drop = { item, patch }; setFailure(''); setPendingDrop(drop);
+  if (item.is_recurring) setScopeAction({ kind: 'drop', item }); else commitDrop(drop);
+ }
+ function requestDelete(item: CalendarOccurrence) {
+  setFailure('');
+  if (item.is_recurring) setScopeAction({ kind: 'delete', item }); else setDeleting(item);
+ }
+ function remove(item: CalendarOccurrence, scope?: EventScope) {
+  void mutate(() => calendarApi.deleteEvent(item.event_id, item.is_recurring ? { scope, occurrence_date: item.occurrence_date } : {}), () => { setEditor(null); setScopeAction(null); setDeleting(null); });
+ }
+ function chooseScope(scope: EventScope) {
+  if (!scopeAction) return;
+  if (scopeAction.kind === 'drop' && pendingDrop) commitDrop(pendingDrop, scope);
+  else if (scopeAction.kind === 'delete') remove(scopeAction.item, scope);
+  else { setEditor({ item: scopeAction.item, scope, prefill: {} }); setScopeAction(null); }
+ }
+ function cancelScope() {
+  if (scopeAction?.kind === 'drop') { setPendingDrop(null); setFailure('未保存：已取消改期。'); }
+  setScopeAction(null);
+ }
+ const viewName = { day: '日', week: '周', month: '月' }[view];
  return <section className="calendar-page module-page">
-  <header className="calendar-heading"><div><h1>日历</h1><p className="page-description">我什么时候要做什么</p></div><button disabled={!writable.length || busy} onClick={() => { setFailure(''); setAllDay(false); setFreq(''); setEndType('never'); editor.current?.querySelector('form')?.reset(); editor.current?.showModal(); }}>+ 新建日程</button></header>
-  <div className="calendar-toolbar"><div className="actions"><button onClick={() => setAnchor(shiftDate(anchor, -7))}>上一周</button><button onClick={() => setAnchor(localDate())}>本周</button><button onClick={() => setAnchor(shiftDate(anchor, 7))}>下一周</button></div><span className="font-mono-time">{week.monday} 至 {week.sunday}</span></div>
-  <div className="calendar-sources" aria-label="显示的日历">{sources.data?.map(source => <button key={source.id} aria-pressed={source.is_selected} disabled={busy} onClick={() => void mutate(() => calendarApi.updateCalendar(source.id, { is_selected: !source.is_selected }))}><i className="activity-dot" style={{ background: source.color }}/>{source.name}{source.read_only && <small>只读</small>}</button>)}</div>
+  <header className="calendar-heading"><div><h1>日历</h1><p className="page-description">我什么时候要做什么</p></div><button className="primary" disabled={!writable || locked} onClick={() => create()}>+ 新建日程</button></header>
+  <div className="calendar-toolbar"><div className="calendar-view-tabs" aria-label="日历视图">{(['day', 'week', 'month'] as const).map(value => <button key={value} aria-pressed={view === value} disabled={locked} onClick={() => navigate(value, date)}>{{ day: '日', week: '周', month: '月' }[value]}</button>)}</div>
+   <div className="calendar-navigation"><button disabled={locked} onClick={() => navigate(view, shiftAnchor(view, date, -1))}>上一{viewName}</button><button disabled={locked} onClick={() => navigate(view, localDate())}>今天</button><button disabled={locked} onClick={() => navigate(view, shiftAnchor(view, date, 1))}>下一{viewName}</button></div>
+   <span className="calendar-range font-mono-time" aria-live="polite">{range.label}</span>
+  </div>
+  <div className="calendar-sources" aria-label="显示的日历">{sources.data?.map(source => <button key={source.id} aria-pressed={source.is_selected} disabled={locked} onClick={() => void mutate(() => calendarApi.updateCalendar(source.id, { is_selected: !source.is_selected }))}><i className="activity-dot" style={{ background: source.color }}/>{source.name}{(source.read_only || source.source_type === 'google') && <small className="badge">只读</small>}</button>)}</div>
   {sources.error && <LoadError error={sources.error} retry={() => void sources.refetch()}/>}{events.error && <LoadError error={events.error} retry={() => void events.refetch()}/>}
-  {feedback}{(sources.isPending || events.isPending) && <p role="status">正在加载日程…</p>}
-  <div className="calendar-week">{week.days.map((day, index) => <section className="calendar-day surface" key={day} aria-label={day}><h2><span>周{'一二三四五六日'[index]}</span><time className="font-mono-time" dateTime={day}>{day.slice(5)}</time></h2><ul>{groups[day].map(item => <li className="calendar-event" key={item.id} style={{ borderLeftColor: item.color }}><span className="font-mono-time">{item.is_all_day ? '全天' : `${time(item.start_at)}–${time(item.end_at)}`}</span><h3>{item.title}</h3><small className="calendar-badge">{item.calendar_name}</small>{item.read_only && <small>只读</small>}<button aria-label={`删除 ${item.title}`} disabled={busy || item.read_only} onClick={() => { setFailure(''); setDeleting(item); confirmation.current?.showModal(); }}>删除</button></li>)}</ul>{!events.isPending && !events.error && !groups[day].length && <p className="muted">暂无日程</p>}</section>)}</div>
-  <dialog ref={editor} aria-labelledby="calendar-create-title" onCancel={event => { if (busy) event.preventDefault(); }}><form onSubmit={create}><h2 id="calendar-create-title">新建日程</h2>{feedback}<fieldset disabled={busy} className="calendar-fields">
-   <label>标题<input name="title" required maxLength={200} autoFocus/></label>
-   <label>日历<select name="calendar">{writable.map(source => <option key={source.id} value={source.id}>{source.name}</option>)}</select></label>
-   <label className="calendar-checkbox"><input type="checkbox" checked={allDay} onChange={event => setAllDay(event.target.checked)}/>全天</label>
-   <label>开始<input key={`start-${allDay}`} name="start" type={allDay ? 'date' : 'datetime-local'} required defaultValue={allDay ? anchor : anchor + 'T09:00'}/></label>
-   <label>结束{allDay && '（含当天）'}<input key={`end-${allDay}`} name="end" type={allDay ? 'date' : 'datetime-local'} required defaultValue={allDay ? anchor : anchor + 'T10:00'}/></label>
-   <label>重复<select value={freq} onChange={event => setFreq(event.target.value)}><option value="">不重复</option>{Object.entries({ daily: '每天', weekly: '每周', monthly: '每月', yearly: '每年' }).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-   {freq && <><label>间隔<input name="interval" type="number" min="1" step="1" required defaultValue="1"/></label><label>结束条件<select value={endType} onChange={event => setEndType(event.target.value)}><option value="never">永不结束</option><option value="until">截至日期</option><option value="count">重复次数</option></select></label>{endType === 'until' && <label>截至日期<input name="until" type="date" min={anchor} required/></label>}{endType === 'count' && <label>次数<input name="count" type="number" min="1" step="1" required defaultValue="10"/></label>}</>}
-   <label>地点（选填）<input name="location"/></label><label>备注（选填）<textarea name="description"/></label>
-   <div className="actions"><button type="button" onClick={() => editor.current?.close()}>取消</button><button type="submit" disabled={!writable.length}>{busy ? '保存中…' : '保存日程'}</button></div>
-  </fieldset></form></dialog>
-  <dialog ref={confirmation} aria-labelledby="calendar-delete-title" onCancel={event => { if (busy) event.preventDefault(); }}><h2 id="calendar-delete-title">删除日程</h2><p>{deleting?.title}</p>{feedback}<div className="actions"><button disabled={busy} onClick={() => confirmation.current?.close()}>取消</button>{deleting?.is_recurring ? <><button disabled={busy} onClick={() => remove(deleting, 'single')}>仅此次</button><button disabled={busy} onClick={() => remove(deleting, 'this_and_following')}>此次及以后</button></> : <button disabled={busy || !deleting} onClick={() => deleting && remove(deleting)}>确认删除</button>}</div></dialog>
+  {failure && <p className="feedback error" role="alert">{failure}</p>}{busy && <p className="calendar-save-status muted" role="status">保存中…</p>}
+  {(sources.isPending || events.isPending) ? <p className="calendar-loading" role="status">正在加载日程…</p> : view === 'month'
+   ? <MonthGridView days={range.days} month={date.slice(0, 7)} occurrences={occurrences} onSelectDay={day => navigate('week', day)} onOpen={open} disabled={locked}/>
+   : <TimeGridView key={view} days={range.days} occurrences={occurrences} disabled={locked || !!events.error} canCreate={writable} onCreate={create} onOpen={open} onReschedule={reschedule}/>}
+  {editor && <EventModal key={editor.item ? occurrenceKey(editor.item) + ':' + (editor.scope ?? '') : 'create'} {...editor} sources={sources.data ?? []} busy={busy} failure={failure} onSave={save} onDelete={requestDelete} onClose={() => setEditor(null)}/>}
+  {detail && <ReadOnlyDetailModal item={detail} onClose={() => setDetail(null)}/>}
+  {scopeAction && <RecurrenceScopeDialog item={scopeAction.item} action={{ edit: '编辑', drop: '改期', delete: '删除' }[scopeAction.kind]} busy={busy} onChoose={chooseScope} onClose={cancelScope}/>}
+  {deleting && <CalendarDialog title="删除日程" busy={busy} onClose={() => setDeleting(null)}><p>确认删除「{deleting.title}」？</p>{failure && <p role="alert" className="feedback error">{failure}</p>}<div className="actions"><button className="danger" disabled={busy} onClick={() => remove(deleting)}>确认删除</button><button disabled={busy} onClick={() => setDeleting(null)}>取消</button></div></CalendarDialog>}
  </section>;
 }
