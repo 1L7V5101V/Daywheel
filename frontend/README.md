@@ -59,6 +59,6 @@ pnpm test:desktop
 
 本地圆盘、待办与日志均由最后一次服务器快照叠加队列计算。恢复连接或点击「立即同步」后重放，再拉取服务器数据；调整时显示规划中约定的完整提示。长按活动 450ms 或 Shift+Enter 进入补录，可拖动圆盘或输入截至时刻，再确认保存。
 
-`src/desktop/offlineIntentSync.ts` 的 `createOfflineIntentSync` 按服务器与账号管理完整同步流程，包括持久队列、预览、500 条分批重放、确认后刷新、并发追加以及身份失效。订阅会启动同步，最后一个订阅取消后，旧请求不能继续写缓存或发送后续请求；再次订阅会读取持久状态并开始新的代次。
+`src/desktop/offlineIntentSync.ts` 的 `createOfflineIntentSync` 按服务器与账号管理完整同步流程，包括持久队列、预览、500 条分批重放、确认后刷新、并发追加以及身份失效。订阅会启动同步，最后一个订阅取消后，旧请求不能继续写缓存或发送后续请求；再次订阅会读取持久状态并开始新的代次。在线写入确认后，早于该写入的刷新结果会失效，并等待新的权威快照。
 
 `useDesktopData` 只负责 React 订阅、联网状态和时钟传递，日程通知、定时器及手动刷新均使用同一个同步入口。测试复用现有 HTTP transport adapter 和内存 storage adapter，直接通过同步 module 的 interface 验证行为，无需替换 React hooks；实际 React 接线由桌面 Playwright 测试覆盖。

@@ -58,7 +58,7 @@ export function createOfflineIntentSync({ serverUrl, userId, storage = defaultSt
   return { snapshot, queue, busy: false };
  };
  let state = cachedState();
- let active = false, generation = 0;
+ let active = false, generation = 0, writeVersion = 0;
  let syncFlight: Promise<void> | null = null;
  const listeners = new Set<() => void>();
  const captureActive = () => {
@@ -84,8 +84,10 @@ export function createOfflineIntentSync({ serverUrl, userId, storage = defaultSt
  };
 
  async function refresh(isActive: () => boolean): Promise<void> {
+  // sync() serializes reads and replays. Only writes may invalidate a read.
   while (isActive()) {
-   const isCurrent = isActive;
+   const version = writeVersion;
+   const isCurrent = () => isActive() && version === writeVersion;
    try {
     const settings = await api.settings();
     if (!isCurrent()) continue;
@@ -103,6 +105,7 @@ export function createOfflineIntentSync({ serverUrl, userId, storage = defaultSt
     if (isCurrent()) onConnection(true);
     return;
    } catch (error) {
+    // Discard obsolete failures as well as obsolete data, then read after the write.
     if (!isCurrent()) continue;
     networkError(error);
     throw error;
@@ -133,6 +136,7 @@ export function createOfflineIntentSync({ serverUrl, userId, storage = defaultSt
     const remaining = reconcileQueue();
     const remainingIds = new Set(remaining.map(intent => intent.intent_id));
     const progressed = sentIds.some(id => !remainingIds.has(id));
+    if (progressed) writeVersion++;
     await refresh(isActive);
     if (!isActive()) return;
     // Enqueues during the final refresh must be drained before sync resolves.
@@ -189,6 +193,7 @@ export function createOfflineIntentSync({ serverUrl, userId, storage = defaultSt
     save({ ...state.snapshot!, journal: applyJournalEntry(state.snapshot!.journal, result) });
    }
    if (!isActive()) return;
+   writeVersion++;
    await sync();
   });
  };
@@ -198,6 +203,7 @@ export function createOfflineIntentSync({ serverUrl, userId, storage = defaultSt
   return write(async isActive => {
    await todosApi.create(title);
    if (!isActive()) return;
+   writeVersion++;
    await sync();
   });
  };

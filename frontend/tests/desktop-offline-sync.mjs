@@ -106,6 +106,40 @@ await check('Online writes with unknown outcomes never become automatic offline 
  } finally { fixture.close(); }
 });
 
+await check('A write invalidates older settings/snapshot reads and stale read failures do not mask success', async () => {
+ for (const stage of ['settings', 'snapshot', 'failed-snapshot']) {
+  const fixture = desktopDataFixture(), gate = deferred();
+  const todo = { id: 'new', title: 'saved', completed_at: null };
+  try {
+   let held = false, created = false;
+   fixture.state.onRequest = request => {
+    const heldPath = stage === 'settings' ? '/settings' : '/todos';
+    if (!held && request.method === 'GET' && request.path === heldPath) { held = true; return gate.promise; }
+    if (request.method === 'POST' && request.path === '/todos') { created = true; return todo; }
+    if (request.method === 'GET' && request.path === '/todos') return { incomplete: created ? [todo] : [], completed: [] };
+   };
+   const read = fixture.start();
+   await until(() => held);
+   const write = fixture.session.addTodo('saved');
+   await until(() => created);
+   assert.equal(await fixture.session.addTodo('duplicate'), false);
+   assert.equal(await fixture.session.act('todo.complete', { todo_id: 'new' }), false);
+   // Allow the confirmed write to join the held refresh before releasing it.
+   await until(() => fixture.requests.some(r => r.method === 'POST'));
+   await new Promise(resolve => setImmediate(resolve));
+   if (stage === 'failed-snapshot') gate.reject(new TypeError('old read lost connection'));
+   else gate.resolve(stage === 'settings' ? fixture.snapshot.settings : { incomplete: [], completed: [] });
+   assert.equal(await write, true);
+   await read;
+   assert.deepEqual(fixture.session.getState().snapshot.todos, [todo]);
+   assert.deepEqual(JSON.parse(fixture.scoped().getItem('snapshot.v1')).todos, [todo]);
+   assert.equal(fixture.requests.filter(r => r.path === '/settings').length, 2);
+   assert.deepEqual(fixture.connections, [true]);
+   assert.deepEqual(fixture.notices, []);
+  } finally { fixture.close(); }
+ }
+});
+
 await check('Disposed online writes cannot refresh, notify or save into a replacement identity', async () => {
  const fixture = desktopDataFixture(), gate = deferred();
  try {
