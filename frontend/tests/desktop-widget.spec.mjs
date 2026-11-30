@@ -1,0 +1,189 @@
+import { test, expect } from '@playwright/test';
+
+const origin = 'http://127.0.0.1:5174';
+const day = '2026-11-30', now = Date.parse(day + 'T12:00:00+08:00');
+const iso = minutes => new Date(now + minutes * 60_000).toISOString().replace('.000Z', 'Z');
+const user = { id: 'u', username: 'owner', totp_enabled: 0, created_at: iso(-100), updated_at: iso(-100) };
+async function fixture(browser, { totp = false, initialized = true } = {}) {
+ const context = await browser.newContext({ viewport: { width: 340, height: 540 }, timezoneId: 'Asia/Hong_Kong' });
+ const page = await context.newPage();
+ await page.clock.setFixedTime(new Date(now));
+ const errors = []; page.on('pageerror', error => errors.push(error.message));
+ const state = { authenticated: false, down: false, failAfterReplay: false, eventMode: 'soon', totp, initialized, replayCalls: 0, replayed: [], quickCalls: 0, snoozed: [] };
+ const types = Array.from({ length: 16 }, (_, index) => ({ id: 'a' + index, name: ['科研', '阅读', '吃饭', '睡觉'][index] ?? '活动 ' + index, category_id: 'c', category_sort_order: 0, display_order: index, archived_at: null, archived_with_category: false }));
+ const categories = { categories: [{ id: 'c', name: '日常', color: '#9CB7A0', sort_order: 0, archived_at: null, types }], display_order: types };
+ const settings = { user_id: 'u', primary_timezone: 'Asia/Hong_Kong', theme: 'light', version: 1, updated_at: iso(-100), first_record_start_at: iso(-240), timewheel_reminder_enabled: 0, timewheel_reminder_interval_min: 60, dnd_enabled: 0, dnd_start_hhmm: '23:00', dnd_end_hhmm: '07:00', journal_reminder_enabled: 0, journal_reminder_time_hhmm: '21:00' };
+ const records = [{ id: 'r', activity_type_id: 'a0', is_unrecorded: false, start_at: iso(-240), end_at: iso(-180), note: '', is_placeholder: false, deleted_at: null }];
+ const todo = (id, completed) => ({ id, user_id: 'u', title: completed ? '已完成 ' + id : '待办 ' + id, normalized_title: id, created_at: iso(-500), completed_at: completed ? iso(-10 - Number(id)) : null, incomplete_since: iso(-100), updated_at: iso(-10), deleted_at: null, version: 1 });
+ const todos = [todo('1', false), todo('2', false), ...['3', '4', '5', '6', '7'].map(id => todo(id, true))];
+ const journalItem = { id: 'water', user_id: 'u', name: '喝水', normalized_name: '喝水', icon: '💧', color: '#A3B8D1', display_order: 0, archived_at: null, created_at: iso(-500), updated_at: iso(-500), version: 1, has_entries: true };
+ let journalCount = 1;
+ const entry = () => ({ id: 'j', user_id: 'u', item_id: 'water', entry_date: day, count: journalCount, created_at: iso(-500), updated_at: iso(0), version: 1 });
+ const event = (id, start, end, extra = {}) => ({ id, event_id: id, master_id: null, occurrence_date: day, is_recurring: false, is_exception: false, read_only: false, calendar_id: 'c', calendar_name: '个人', calendar_source_type: 'local', color: '#D8A5AC', title: id, description: '', location: '', is_all_day: false, start_at: iso(start), end_at: iso(end), start_date: null, end_date: null, event_timezone: 'Asia/Hong_Kong', recurrence: null, reminders: [], display_from_at: null, display_from_date: null, external_html_link: null, version: 1, ...extra });
+ await page.routeWebSocket('**/api/v1/ws', socket => { socket.onMessage(message => { if (JSON.parse(message).type === 'ping') socket.send(JSON.stringify({ type: 'pong' })); }); });
+ await page.route('**/api/v1/**', async route => {
+  if (state.down) { await route.abort('internetdisconnected'); return; }
+  const request = route.request(), url = new URL(request.url()), path = url.pathname.slice('/api/v1'.length), method = request.method();
+  const json = value => route.fulfill({ json: value });
+  if (path === '/auth/status') return json({ initialized: state.initialized, user: state.authenticated ? user : null });
+  if (path === '/auth/login') {
+   expect(request.postDataJSON()).toEqual({ username: 'owner', password: 'password123', remember_me: true });
+   if (state.totp) return json({ totp_required: true, totp_challenge_token: 'challenge' });
+   state.authenticated = true; return json({ totp_required: false, user });
+  }
+  if (path === '/auth/login/totp') { expect(request.postDataJSON()).toEqual({ totp_challenge_token: 'challenge', code: '123456' }); state.authenticated = true; return json({ user }); }
+  if (path === '/auth/logout') { state.authenticated = false; return route.fulfill({ status: 204 }); }
+  if (path === '/settings') { if (state.failAfterReplay && state.replayCalls) return route.abort('internetdisconnected'); if (method === 'PATCH') Object.assign(settings, request.postDataJSON()); return json(settings); }
+  if (path === '/timewheel/categories') return json(categories);
+  if (path === '/timewheel/records') return json({ records, first_record_start_at: settings.first_record_start_at, latest_record_end_at: records.at(-1)?.end_at ?? null, server_now: iso(0) });
+  if (path === '/timewheel/records/quick') { state.quickCalls++; const body = request.postDataJSON(); const r = { ...records[0], id: 'quick', activity_type_id: body.activity_type_id, start_at: records.at(-1).end_at, end_at: iso(0) }; records.push(r); return json(r); }
+  if (path === '/timewheel/records/backfill') { const body = request.postDataJSON(); const r = { ...records[0], id: 'backfill', ...body, start_at: records.at(-1).end_at }; records.push(r); return json(r); }
+  if (path === '/timewheel/records/mark-unrecorded') return json([]);
+  if (path === '/todos' && method === 'GET') return json({ incomplete: todos.filter(todo => !todo.completed_at), completed: todos.filter(todo => todo.completed_at), completed_total: 5, has_more_completed: false });
+  if (path === '/todos' && method === 'POST') { const item = { ...todo('new', false), title: request.postDataJSON().title }; todos.push(item); return json(item); }
+  if (/^\/todos\/[^/]+\/(complete|uncomplete)$/.test(path)) { const id = path.split('/')[2], item = todos.find(todo => todo.id === id); item.completed_at = path.endsWith('/uncomplete') ? null : iso(0); return json(item); }
+  if (path === '/journal/items') return json([journalItem, { ...journalItem, id: 'archived', name: '已归档', archived_at: iso(-10) }]);
+  if (path === '/journal/entries/increment') { journalCount++; return json(entry()); }
+  if (path === '/journal/entries') {
+   if (method === 'DELETE') { journalCount = 0; return json({ item_id: 'water', entry_date: day, count: 0 }); }
+   return json({ from_date: day, to_date: day, server_today: day, primary_timezone: settings.primary_timezone, entries: journalCount ? [entry()] : [], recorded_dates: journalCount ? [day] : [] });
+  }
+  if (path === '/calendar/events') {
+   const allDay = event('全天事项', 0, 60, { is_all_day: true, start_at: null, end_at: null, start_date: day, end_date: day });
+   const occurrences = state.eventMode === 'soon' ? [event('即将开会', 29, 60), allDay] : state.eventMode === 'boundary' ? [event('半小时后', 30, 60), allDay] : state.eventMode === 'active' ? [event('进行中的会议', -5, 10), event('很晚的会议', 40, 80)] : [allDay];
+   return json({ occurrences, range_start: iso(-720), range_end: iso(720), timezone: 'Asia/Hong_Kong' });
+  }
+  if (/^\/calendar\/reminders\/.+\/snooze$/.test(path)) { state.snoozed.push(request.postDataJSON()); return json({ id: 'reminder', status: 'snoozed' }); }
+  if (path === '/sync/replay') {
+   state.replayCalls++;
+   const intents = request.postDataJSON().intents; state.replayed.push(...intents);
+   for (const intent of intents) {
+    if (intent.intent_type === 'todo.complete') todos.find(todo => todo.id === intent.payload.todo_id).completed_at = iso(0);
+    if (intent.intent_type === 'journal.increment') journalCount++;
+    if (intent.intent_type === 'journal.clear') journalCount = 0;
+    if (intent.intent_type === 'timewheel.quick') records.push({ ...records[0], id: intent.intent_id, activity_type_id: intent.payload.activity_type_id, start_at: records.at(-1).end_at, end_at: iso(-1) });
+   }
+   return json({ synced_count: intents.length, adjusted_count: 1, affected_modules: ['timewheel', 'todo', 'journal'], results: intents.map((intent, index) => ({ intent_id: intent.intent_id, intent_type: intent.intent_type, status: index === 0 ? 'adjusted' : 'applied', adjusted: index === 0, code: null, message: null, record: null, records: null, todo: null, journal_entry: null })) });
+  }
+  throw new Error('Unexpected desktop request: ' + method + ' ' + path);
+ });
+ const emit = (event, detail) => page.evaluate(({ event, detail }) => window.dispatchEvent(new CustomEvent(event, { detail })), { event, detail });
+ const refresh = async mode => { state.eventMode = mode; await emit('daywheel://realtime', { type: 'sync.changed', module: 'calendar' }); };
+ const login = async () => {
+  await page.goto(origin + '/desktop.html');
+  await page.getByLabel('服务器地址').fill(origin);
+  await page.getByLabel('用户名', { exact: true }).fill('owner');
+  await page.getByLabel('密码', { exact: true }).fill('password123');
+  await page.getByLabel('记住此设备').check();
+  await page.getByRole('button', { name: '登录', exact: true }).click();
+ };
+ return { context, page, state, errors, login, emit, refresh };
+}
+
+test('desktop 340x540 login, wheel, queue previews and adjusted replay recovery', async ({ browser }) => {
+ const { context, page, state, errors, login, refresh } = await fixture(browser);
+ await login();
+ await expect(page.locator('.timewheel-svg')).toBeVisible();
+ await expect(page.getByTestId('next-event')).toContainText('即将开会');
+ await expect(page.getByTestId('unrecorded')).toHaveText('待记录 180m');
+ const grid = page.getByLabel('快捷活动');
+ expect(await grid.evaluate(element => { const css = getComputedStyle(element); return css.overflowY === 'auto' && css.gridTemplateColumns.split(' ').length === 2 && element.scrollHeight > element.clientHeight; })).toBe(true);
+ await grid.hover(); await page.mouse.wheel(0, 350); await expect.poll(() => grid.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+ await expect(page.getByRole('button', { name: '未记录', exact: true })).toBeVisible();
+ await grid.evaluate(element => { element.scrollTop = 0; });
+ await page.getByRole('button', { name: '科研', exact: true }).focus(); await page.keyboard.press('Shift+Enter');
+ await expect(page.getByLabel('补录截至')).toBeVisible(); await page.getByRole('button', { name: '取消', exact: true }).click();
+ const quick = page.getByRole('button', { name: '科研', exact: true });
+ await quick.hover(); await page.mouse.down(); await page.waitForTimeout(500); await page.mouse.up();
+ await expect(page.getByLabel('补录截至')).toBeVisible(); await page.getByRole('button', { name: '取消', exact: true }).click();
+ expect(state.quickCalls).toBe(0);
+ await refresh('boundary'); await expect(page.getByTestId('next-event')).toHaveCount(0);
+ await refresh('active'); await expect(page.getByTestId('next-event')).toContainText('正在进行'); await expect(page.getByTestId('next-event')).toContainText('进行中的会议');
+ await refresh('all-day'); await expect(page.getByTestId('next-event')).toHaveCount(0);
+ await page.getByRole('tab', { name: '待办', exact: true }).click();
+ await expect(page.getByRole('checkbox')).toHaveCount(5); await expect(page.locator('.desktop-todos .is-completed')).toHaveCount(3);
+ await expect(page.getByRole('checkbox', { name: /已完成 6/ })).toHaveCount(0);
+ await page.getByLabel('新增待办', { exact: true }).fill('桌面新增'); await page.getByRole('button', { name: '添加待办', exact: true }).click();
+ await expect(page.getByRole('checkbox', { name: /桌面新增/ })).toBeVisible();
+ await page.getByRole('tab', { name: '日志', exact: true }).click();
+ await expect(page.getByRole('button', { name: '清空喝水' })).toHaveText('1');
+ await page.getByRole('button', { name: '喝水 +1' }).click(); await expect(page.getByRole('button', { name: '清空喝水' })).toHaveText('2');
+ await page.getByRole('button', { name: '清空喝水' }).click(); await expect(page.getByRole('button', { name: '清空喝水' })).toHaveText('0');
+ await expect(page.getByRole('button', { name: '已归档 +1' })).toHaveCount(0);
+ state.down = true;
+ await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+ await expect(page.locator('.desktop-connection')).toHaveText('离线');
+ await page.getByRole('button', { name: '桌面设置', exact: true }).click(); await page.getByLabel('窗口透明度', { exact: true }).fill('0.80'); await expect(page.locator('.desktop-connection')).toHaveText('离线'); await page.keyboard.press('Escape');
+ await page.getByRole('tab', { name: '时间轮', exact: true }).click();
+ await page.getByRole('button', { name: /科研 08:00 至 09:00/ }).click();
+ await expect(page.locator('.desktop-notice')).toContainText('当前离线，编辑或新增历史区间需要联网');
+ await page.getByRole('button', { name: '关闭提示' }).click();
+ await page.getByRole('button', { name: '新增空缺记录', exact: true }).click();
+ await expect(page.locator('.desktop-notice')).toContainText('当前离线，编辑或新增历史区间需要联网'); await page.getByRole('button', { name: '关闭提示' }).click();
+ await page.getByRole('button', { name: '科研', exact: true }).click();
+ await expect(page.getByTestId('pending-count')).toHaveText('1 条待同步'); await expect(page.getByTestId('unrecorded')).toHaveText('待记录 0m');
+ await page.getByRole('button', { name: '关闭提示' }).click();
+ await page.getByRole('tab', { name: '待办', exact: true }).click();
+ await expect(page.getByLabel('新增待办', { exact: true })).toBeDisabled();
+ await page.getByRole('checkbox', { name: /待办 1/ }).click(); await expect(page.getByRole('checkbox', { name: /待办 1/ })).toBeChecked();
+ await expect(page.getByTestId('pending-count')).toHaveText('2 条待同步'); await page.getByRole('button', { name: '关闭提示' }).click();
+ await page.getByRole('tab', { name: '日志', exact: true }).click(); await page.getByRole('button', { name: '喝水 +1' }).click();
+ await expect(page.getByRole('button', { name: '清空喝水' })).toHaveText('1'); await expect(page.getByTestId('pending-count')).toHaveText('3 条待同步');
+ const persisted = await page.evaluate(() => Object.entries(localStorage).filter(([key]) => key.endsWith('offline-intents.v1')).map(([, value]) => JSON.parse(value).intents).flat());
+ expect(persisted.map(intent => intent.intent_type)).toEqual(['timewheel.quick', 'todo.complete', 'journal.increment']); expect(persisted[0].preview).toEqual({ start_at: iso(-180), end_at: iso(0) });
+ // Reload while disconnected proves both authoritative snapshot and queue persist.
+ await page.reload(); await expect(page.getByTestId('pending-count')).toHaveText('3 条待同步'); await expect(page.getByTestId('unrecorded')).toHaveText('待记录 0m');
+ state.down = false; await page.evaluate(() => window.dispatchEvent(new Event('online')));
+ await expect(page.locator('.desktop-notice')).toHaveText('离线期间的 3 条操作已同步，部分时间已按其他设备的记录调整关闭');
+ await expect(page.getByTestId('pending-count')).toHaveCount(0); await expect(page.locator('.desktop-connection')).toHaveText('已连接');
+ expect(state.replayCalls).toBe(1); expect(state.replayed).toHaveLength(3);
+ expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('.desktop-app').scrollWidth <= 340)).toBe(true);
+ await page.getByRole('button', { name: '关闭提示' }).click();
+ await page.screenshot({ path: 'test-results/desktop-widget-340.png' });
+ await page.setViewportSize({ width: 420, height: 700 }); await page.screenshot({ path: 'test-results/desktop-widget-420.png' });
+ expect(errors).toEqual([]); await context.close();
+});
+
+test('desktop TOTP, native-style window events, settings and reminder snooze', async ({ browser }) => {
+ const { context, page, state, login, emit, errors } = await fixture(browser, { totp: true });
+ await login(); await expect(page.getByLabel('验证码')).toBeVisible(); await page.getByLabel('验证码').fill('123456'); await page.getByRole('button', { name: '验证并登录' }).click();
+ await expect(page.locator('.timewheel-svg')).toBeVisible();
+ await expect(page.locator('[data-tauri-drag-region]')).toHaveCount(1);
+ await page.getByRole('button', { name: '桌面设置', exact: true }).click(); await page.getByRole('button', { name: '切换展示模式' }).click();
+ await expect(page.locator('.desktop-app')).toHaveAttribute('data-mode', 'display'); await expect(page.locator('[data-tauri-drag-region]')).toHaveCount(0);
+ await page.getByLabel('窗口透明度', { exact: true }).fill('0.65');
+ await expect(page.locator('.desktop-app')).toHaveCSS('--desktop-opacity', '0.65');
+ await page.getByLabel('窗口置顶', { exact: true }).check(); await page.getByLabel('开机自启动', { exact: true }).check();
+ await page.keyboard.press('Escape');
+ await emit('daywheel://hover-fade', { faded: true }); await expect(page.locator('.desktop-app')).toHaveClass(/is-faded/);
+ await emit('daywheel://temp-interactive', { active: true }); await expect(page.locator('.desktop-app')).toHaveClass(/is-temp-interactive/); await expect(page.locator('.desktop-app')).not.toHaveClass(/is-faded/);
+ await emit('daywheel://temp-interactive', { active: false }); await emit('daywheel://hover-fade', { faded: false });
+ await emit('daywheel://mode-changed', { mode: 'interactive' });
+ await emit('daywheel://realtime', { type: 'notification.reminder', reminder_type: 'calendar_event', title: '会议提醒', body: '还有五分钟', target_path: '/calendar', timestamp: iso(0), reminder_id: 'reminder', snooze_options: [5, 10] });
+ await expect(page.getByRole('button', { name: '+5 分钟', exact: true })).toBeVisible(); await page.getByRole('button', { name: '+5 分钟', exact: true }).click();
+ expect(state.snoozed).toEqual([{ minutes: 5 }]); await expect(page.getByRole('button', { name: '+5 分钟', exact: true })).toHaveCount(0);
+ // Primary timezone prompt and supported settings PATCH.
+ await page.evaluate(() => fetch('/api/v1/settings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ primary_timezone: 'UTC' }) }));
+ await emit('daywheel://realtime', { type: 'sync.changed', module: 'settings' });
+ await expect(page.getByRole('button', { name: '切换主时区至本机' })).toBeVisible(); await page.getByRole('button', { name: '切换主时区至本机' }).click(); await expect(page.getByRole('button', { name: '切换主时区至本机' })).toHaveCount(0);
+ await emit('daywheel://unauthorized', {}); await expect(page.getByLabel('服务器地址')).toBeVisible();
+ expect(errors).toEqual([]); await context.close();
+});
+
+test('desktop uninitialized server explains Web initialization', async ({ browser }) => {
+ const { context, page, login, errors } = await fixture(browser, { initialized: false });
+ await login(); await expect(page.getByText('服务器尚未初始化，请先在 Web 端创建账号。')).toBeVisible(); await expect(page.getByRole('button', { name: '打开初始化页面' })).toBeVisible(); expect(errors).toEqual([]); await context.close();
+});
+
+test('acknowledged intents leave the preview even if the authoritative refresh fails', async ({ browser }) => {
+ const { context, page, state, login, errors } = await fixture(browser);
+ await login(); await expect(page.locator('.timewheel-svg')).toBeVisible();
+ await page.getByRole('tab', { name: '日志', exact: true }).click();
+ state.down = true; await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+ await expect(page.locator('.desktop-connection')).toHaveText('离线');
+ await page.getByRole('button', { name: '喝水 +1' }).click(); await expect(page.getByRole('button', { name: '清空喝水' })).toHaveText('2'); await expect(page.getByTestId('pending-count')).toHaveText('1 条待同步');
+ state.down = false; state.failAfterReplay = true; await page.evaluate(() => window.dispatchEvent(new Event('online')));
+ await expect(page.getByTestId('pending-count')).toHaveCount(0); await expect(page.locator('.desktop-connection')).toHaveText('离线');
+ state.failAfterReplay = false; await page.evaluate(() => window.dispatchEvent(new Event('online')));
+ await expect(page.locator('.desktop-connection')).toHaveText('已连接'); await expect(page.getByRole('button', { name: '清空喝水' })).toHaveText('2'); expect(state.replayCalls).toBe(1); expect(errors).toEqual([]); await context.close();
+});

@@ -2,7 +2,13 @@ export interface Reminder {
  type: 'notification.reminder'; reminder_type: string; title: string; body: string; target_path: string; timestamp: string;
  reminder_id?: string; event_id?: string; occurrence_date?: string; snooze_options?: number[];
 }
-type Cache = { invalidateQueries: (filters: { queryKey: readonly string[]; refetchType?: 'active' }) => unknown };
+export type RealtimeCache = { invalidateQueries: (filters: { queryKey: readonly string[]; refetchType?: 'active' }) => unknown };
+type Cache = RealtimeCache;
+/** Native events carry parsed JSON; browser WebSocket messages carry strings. */
+export function feedRealtimeEvent(event: unknown, cache: RealtimeCache, onReminder: (reminder: Reminder) => void): boolean {
+ try { return handleRealtimeMessage(typeof event === 'string' ? event : JSON.stringify(event), cache, onReminder); }
+ catch { return false; }
+}
 const modules: Record<string, string> = { timewheel: 'timewheel', todo: 'todos', journal: 'journal', calendar: 'calendar', settings: 'settings' };
 export function websocketUrl(location: Pick<Location, 'protocol' | 'host'>): string {
  return `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/api/v1/ws`;
@@ -27,7 +33,7 @@ export function handleRealtimeMessage(raw: string, cache: Cache, onReminder: (re
  }
  return false;
 }
-export function connectRealtime(cache: Cache, onReminder: (reminder: Reminder) => void, onUnauthorized: () => void): () => void {
+export function connectRealtime(cache: Cache, onReminder: (reminder: Reminder) => void, onUnauthorized: () => void, url?: string): () => void {
  let socket: WebSocket | undefined;
  let stopped = false, attempt = 0, opened = false, awaitingPong = false;
  let retry: ReturnType<typeof setTimeout> | undefined;
@@ -35,7 +41,7 @@ export function connectRealtime(cache: Cache, onReminder: (reminder: Reminder) =
  const schedule = () => { if (!stopped) retry = setTimeout(connect, reconnectDelay(attempt++)); };
  const connect = () => {
   if (stopped) return;
-  try { socket = new WebSocket(websocketUrl(window.location)); } catch { schedule(); return; }
+  try { socket = new WebSocket(url ?? websocketUrl(window.location)); } catch { schedule(); return; }
   const current = socket;
   current.onopen = () => {
    if (stopped) return;

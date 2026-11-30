@@ -21,3 +21,5 @@ htmlcov/
 .pytest-tmp/
 .test-data/
 pytest-cache-files-*/
+desktop/dist/
+desktop/src-tauri/target/

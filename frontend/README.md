@@ -41,3 +41,20 @@ pnpm test 使用模拟 fetch 核查 16 个真实端点的方法、路径、请�
 ## 字体
 
 使用仓库约定的中文与等宽字体回退栈，未依赖字体 CDN。public/fonts/README.md 说明可选自托管字体接入。
+
+## P3-M2 桌面入口
+
+`pnpm dev --host 127.0.0.1 --port 5174` 后访问 `/desktop.html`。桌面入口使用独立样式，默认适配 340×540，时间轮、待办、日志通过顶部标签切换。服务器地址留空时使用同源 `/api/v1`；填写地址时，普通浏览器受该服务器的 Cookie / 同源策略约束。实际 Windows 客户端通过 Tauri 代理登录会话，不需要放宽后端 CORS。
+
+```powershell
+pnpm build:desktop
+pnpm test:desktop
+```
+
+`build:desktop` 输出至 `../desktop/dist/desktop.html`，资源使用相对路径。`pnpm test` 同时执行桌面传输、离线队列与视图规则的 Node 测试；Playwright 桌面测试模拟接口、WebSocket 与原生事件，无需真实服务器。
+
+`createDesktopBridge` 在检测到 Tauri 2 `__TAURI_INTERNALS__` 时调用原生命令，浏览器和 Node 中使用 fetch、内存事件及可注入的 `requestHandler`。`api_request` 的参数为 `{ request: { path, method, headers, body } }`，其中 `path` 不含 `/api/v1`，`body` 为 JSON 字符串。原生响应为 `{ status, headers?, body? }`，网络故障应拒绝 Promise 或返回 `status: 0`。其余命令及 `daywheel://` 事件的契约定义在 `src/desktop/desktopBridge.ts`。原生窗口、Cookie 加密和系统通知属于后续 Tauri 外壳里程碑；浏览器回退保存窗口偏好并模拟事件。
+
+服务器快照与离线意图按服务器地址及用户 ID 分开持久化。退出登录保留该账号的待同步数据，重新登录同一服务器及账号后继续重放。只有七类意图可以入队；历史编辑、新增待办和提醒延后需要联网。断网前已发送的在线写入若未收到确认，会提示连接中断，不自动重试，以免日志重复累加。队列重放使用 `intent_id` 幂等键，按批次最多 500 条上传；服务端确认的成功、调整、跳过及冲突均从队列移除，连接失败保留原队列。
+
+本地圆盘、待办与日志均由最后一次服务器快照叠加队列计算。恢复连接或点击「立即同步」后重放，再拉取服务器数据；调整时显示规划中约定的完整提示。长按活动 450ms 或 Shift+Enter 进入补录，可拖动圆盘或输入截至时刻，再确认保存。
