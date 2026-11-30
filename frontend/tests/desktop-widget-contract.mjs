@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { load } from './desktop-test-modules.mjs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { desktopDataFixture } from './desktop-data-fixture.mjs';
 
 const { desktopNextEvent, desktopTodos, historyActionNotice, unrecordedMinutes } = await load('../src/desktop/widgetModel.ts');
 const { http, setApiTransport, resetApiTransport } = await load('../src/api/client.ts');
@@ -53,3 +54,26 @@ const { default: JournalWidget } = await load('../src/desktop/DesktopJournalWidg
 const journalHtml = renderToStaticMarkup(createElement(JournalWidget, { items: [{ id: 'a', name: '喝水', archived_at: null, color: '#A3B8D1', display_order: 0 }, { id: 'b', name: '归档项目', archived_at: '2026-11-01', display_order: 1 }], entries: [{ item_id: 'a', entry_date: day, count: 2 }], date: day, busy: false, onIncrement() {}, onClear() {}, onOpen() {} }));
 assert.ok(journalHtml.includes('aria-label="喝水 +1"')); assert.match(journalHtml, /aria-label="清空喝水"[^>]*>2<\/button>/); assert.ok(!journalHtml.includes('归档项目'));
 console.log('PASS: actual todo and journal component markup, completed cap, offline quick-add guard and active counts.');
+
+const { default: WheelWidget } = await load('../src/desktop/DesktopWheelWidget.tsx');
+const activeType = { id: 'active', category_id: 'active-category', name: '当前活动', archived_at: null, archived_with_category: false };
+const archivedType = { id: 'archived', category_id: 'archived-category', name: '以前的阅读', archived_at: '2026-11-01T00:00:00Z', archived_with_category: false };
+const categoryArchivedType = { id: 'category-archived', category_id: 'archived-category', name: '归档分类中的活动', archived_at: null, archived_with_category: true };
+const categories = { categories: [
+ { id: 'active-category', name: '日常', color: '#A3B8D1', archived_at: null, types: [activeType] },
+ { id: 'archived-category', name: '旧分类', color: '#C76543', archived_at: '2026-11-01T00:00:00Z', types: [archivedType, categoryArchivedType] },
+], display_order: [activeType, archivedType, categoryArchivedType] };
+const archivedRecord = { id: 'history', activity_type_id: 'archived', is_unrecorded: false, start_at: day + 'T08:00:00+08:00', end_at: day + 'T09:00:00+08:00', deleted_at: null, note: '' };
+const fixture = desktopDataFixture({ categories, records: [archivedRecord], cached: false });
+try {
+ await fixture.start();
+ const request = fixture.requests.find(request => request.path === '/timewheel/categories');
+ assert.equal(new URL(request.url, 'https://one.example').searchParams.get('include_archived'), 'true');
+ const data = fixture.hook.render().snapshot;
+ const html = renderToStaticMarkup(createElement(WheelWidget, { snapshot: data.wheel, categories: data.categories, occurrences: [], now, busy: false, onIntent: async () => true, onHistory() {}, onOpenCalendar() {}, notice() {} }));
+ assert.match(html, /fill="#C76543"[^>]*aria-label="以前的阅读 /);
+ assert.ok(!html.includes('已归档活动'));
+ const grid = html.split('aria-label="快捷活动"')[1].split('</div>')[0];
+ assert.ok(grid.includes('当前活动')); assert.ok(!grid.includes('以前的阅读')); assert.ok(!grid.includes('归档分类中的活动'));
+ console.log('PASS: desktop refresh requests archived categories; historical arcs retain names/colors and quick buttons stay active-only.');
+} finally { fixture.close(); }

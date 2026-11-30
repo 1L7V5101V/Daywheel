@@ -114,30 +114,35 @@ export function replayNotice(response: OfflineReplayResponse): string {
  if (response.adjusted_count > 0) return `离线期间的 ${response.synced_count} 条操作已同步，部分时间已按其他设备的记录调整`;
  return response.synced_count > 0 ? `离线期间的 ${response.synced_count} 条操作已同步` : '';
 }
-const flights = new WeakMap<StorageLike, Promise<string>>();
-export function replayOfflineQueue({ storage = defaultStorage(), replayFn, onSynced }: {
+const flights = new WeakMap<StorageLike, { promise: Promise<string>; isActive: () => boolean }>();
+export function replayOfflineQueue({ storage = defaultStorage(), replayFn, onSynced, isActive = () => true }: {
  storage?: StorageLike;
+ isActive?: () => boolean;
  replayFn: (request: OfflineReplayRequest) => Promise<OfflineReplayResponse>;
  onSynced?: (notice: string, response: OfflineReplayResponse) => void | Promise<void>;
 }): Promise<string> {
  const flight = flights.get(storage);
- if (flight) return flight;
+ if (flight?.isActive()) return flight.promise;
  const run = async () => {
+  if (!isActive()) return '';
   // Enqueues during a request survive removal of acknowledged IDs. The server caps batches at 500.
   const intents = ordered(readOfflineQueue(storage)).slice(0, 500);
   if (!intents.length) return '';
   let response: OfflineReplayResponse;
   try { response = await replayFn({ intents }); }
   catch (error) { if ((error as { status?: number })?.status === 0) return ''; throw error; }
+  if (!isActive()) return '';
   const sent = new Set(intents.map(item => item.intent_id));
   const resolved = new Set(response.results.filter(item => sent.has(item.intent_id) && ['applied', 'adjusted', 'skipped', 'conflict'].includes(item.status)).map(item => item.intent_id));
   const current = state(storage);
+  if (!isActive()) return '';
   storage.setItem(QUEUE_KEY, JSON.stringify({ ...current, intents: current.intents.filter(item => !resolved.has(item.intent_id)) }));
   const notice = replayNotice(response);
+  if (!isActive()) return '';
   await onSynced?.(notice, response);
   return notice;
  };
- const promise = Promise.resolve().then(run).finally(() => flights.delete(storage));
- flights.set(storage, promise);
+ const promise = Promise.resolve().then(run).finally(() => { if (flights.get(storage)?.promise === promise) flights.delete(storage); });
+ flights.set(storage, { promise, isActive });
  return promise;
 }

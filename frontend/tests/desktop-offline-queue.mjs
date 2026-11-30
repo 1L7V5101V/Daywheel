@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { load } from './desktop-test-modules.mjs';
+import { applied, deferred, desktopDataFixture, until } from './desktop-data-fixture.mjs';
 
 const { http, setApiTransport, resetApiTransport, ApiError } = await load('../src/api/client.ts');
 const queue = await load('../src/desktop/offlineQueue.ts');
@@ -126,5 +127,112 @@ await check('Acknowledgements remain resolved if post-replay refresh fails; batc
   return { synced_count: 500, adjusted_count: 0, affected_modules: ['journal'], results: body.intents.map(intent => ({ ...intent, status: 'applied' })) };
  } });
  assert.equal(readOfflineQueue(storage).length, 1); assert.equal(readOfflineQueue(storage)[0].triggered_at, iso(600));
+});
+await check('Inactive replay neither sends requests nor removes acknowledged work or calls onSynced', async () => {
+ const storage = createMemoryStorage();
+ const item = enqueueOfflineIntent({ intent_type: 'todo.complete', triggered_at: iso(30), payload: {} }, storage);
+ let active = false, calls = 0, notices = 0;
+ const gate = deferred();
+ const options = { storage, isActive: () => active, replayFn: async () => { calls++; return gate.promise; }, onSynced: () => { notices++; } };
+ assert.equal(await replayOfflineQueue(options), ''); assert.equal(calls, 0);
+ active = true;
+ const flight = replayOfflineQueue(options);
+ await until(() => calls === 1);
+ active = false; gate.resolve(applied([item]));
+ assert.equal(await flight, ''); assert.equal(notices, 0); assert.deepEqual(readOfflineQueue(storage), [item]);
+});
+await check('Unmount, server change and account change stop a 501-intent replay after batch one', async () => {
+ for (const change of ['unmount', 'server', 'account']) {
+  const fixture = desktopDataFixture({ pending: 501 }), gate = deferred();
+  try {
+   const originalStorage = fixture.scoped(), original = fixture.queue(), cached = originalStorage.getItem('snapshot.v1');
+   const batches = [];
+   fixture.state.onRequest = request => { if (request.path === '/sync/replay') { batches.push(request.body.intents); return gate.promise; } };
+   const flight = fixture.start();
+   await until(() => batches.length === 1); assert.equal(batches[0].length, 500);
+   if (change === 'unmount') fixture.hook.unmount();
+   else {
+    fixture.hook.render({ ...fixture.props, ...(change === 'server' ? { serverUrl: 'https://two.example' } : { user: { id: 'two' } }) });
+    await fixture.hook.value.sync();
+   }
+   const notices = [...fixture.notices], connections = [...fixture.connections];
+   gate.resolve(applied(batches[0])); await flight;
+   assert.equal(batches.length, 1); assert.deepEqual(fixture.queue(originalStorage), original);
+   assert.equal(originalStorage.getItem('snapshot.v1'), cached);
+   assert.deepEqual(fixture.notices, notices); assert.deepEqual(fixture.connections, connections);
+  } finally { fixture.close(); }
+ }
+});
+await check('A new active replay replaces an invalidated flight without losing its own replay lock', async () => {
+ const storage = createMemoryStorage(), oldGate = deferred(), nextGate = deferred();
+ const item = enqueueOfflineIntent({ intent_type: 'todo.complete', triggered_at: iso(30), payload: {} }, storage);
+ let active = true, oldCalls = 0, nextCalls = 0;
+ const old = replayOfflineQueue({ storage, isActive: () => active, replayFn: () => { oldCalls++; return oldGate.promise; } });
+ await until(() => oldCalls === 1); active = false;
+ const replayFn = () => { nextCalls++; return nextGate.promise; };
+ const next = replayOfflineQueue({ storage, replayFn });
+ await until(() => nextCalls === 1);
+ oldGate.resolve(applied([item])); await old;
+ assert.deepEqual(readOfflineQueue(storage), [item]);
+ assert.equal(replayOfflineQueue({ storage, replayFn }), next);
+ nextGate.resolve(applied([item])); await next;
+ assert.equal(nextCalls, 1); assert.deepEqual(readOfflineQueue(storage), []);
+});
+await check('Stale settings and snapshot responses cannot launch follow-up reads or write storage', async () => {
+ for (const stage of ['settings', 'snapshot']) {
+  const fixture = desktopDataFixture(), gate = deferred();
+  try {
+   fixture.state.onRequest = request => request.path === (stage === 'settings' ? '/settings' : '/timewheel/records') ? gate.promise : undefined;
+   const before = fixture.scoped().getItem('snapshot.v1'), flight = fixture.start();
+   await until(() => fixture.requests.some(request => request.path === (stage === 'settings' ? '/settings' : '/timewheel/records')));
+   fixture.hook.unmount();
+   const count = fixture.requests.length;
+   gate.resolve(stage === 'settings' ? fixture.snapshot.settings : fixture.snapshot.wheel); await flight;
+   assert.equal(fixture.requests.length, count); assert.equal(fixture.scoped().getItem('snapshot.v1'), before);
+   assert.deepEqual(fixture.connections, []);
+  } finally { fixture.close(); }
+ }
+});
+await check('sync drains intents queued by act during the final refresh before resolving', async () => {
+ for (const pending of [0, 1]) {
+  const fixture = desktopDataFixture({ pending }), gate = deferred();
+  try {
+   const batches = [];
+   let held = false;
+   fixture.state.onRequest = request => {
+    if (request.path === '/sync/replay') batches.push(request.body.intents);
+    if (request.path === '/settings' && !held) { held = true; return gate.promise; }
+   };
+   const flight = fixture.start();
+   await until(() => held);
+   assert.equal(await fixture.hook.value.act('todo.complete', { todo_id: 'during-refresh' }), true);
+   const added = fixture.queue().at(-1);
+   gate.resolve(fixture.snapshot.settings); await flight;
+   assert.equal(batches.length, pending + 1);
+   assert.equal(batches.at(-1)[0].intent_id, added.intent_id); assert.deepEqual(fixture.queue(), []);
+  } finally { fixture.close(); }
+ }
+});
+await check('Replay makes progress by removed sent IDs even when concurrent enqueues keep queue length unchanged', async () => {
+ const fixture = desktopDataFixture({ pending: 1 });
+ try {
+  const batches = [];
+  fixture.state.onRequest = request => {
+   if (request.path !== '/sync/replay') return;
+   batches.push(request.body.intents);
+   if (batches.length === 1) fixture.enqueue();
+  };
+  await fixture.start();
+  assert.equal(batches.length, 2); assert.notEqual(batches[0][0].intent_id, batches[1][0].intent_id);
+  assert.deepEqual(fixture.queue(), []);
+ } finally { fixture.close(); }
+});
+await check('Unresolved server results stop sync without looping or losing the intent', async () => {
+ const fixture = desktopDataFixture({ pending: 1 });
+ try {
+  fixture.state.onRequest = request => request.path === '/sync/replay' ? { synced_count: 0, adjusted_count: 0, affected_modules: [], results: [] } : undefined;
+  await fixture.start();
+  assert.equal(fixture.requests.filter(request => request.path === '/sync/replay').length, 1); assert.equal(fixture.queue().length, 1);
+ } finally { fixture.close(); }
 });
 console.log(`PASS: ${checks} desktop transport / offline queue groups.`);

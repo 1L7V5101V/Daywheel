@@ -53,9 +53,13 @@ pub fn clamp_window_position(
         .map(|(mx, my, mw, mh)| (i64::from(mx), i64::from(my), i64::from(mw), i64::from(mh)))
         .collect();
     for &(mx, my, mw, mh) in &valid {
+        let drag_height = height.min(48);
         let visible_width = (x64 + width).min(mx + mw) - x64.max(mx);
-        let visible_height = (y64 + height).min(my + mh) - y64.max(my);
-        if visible_width >= 48.min(width).min(mw) && visible_height >= 48.min(height).min(mh) {
+        let visible_drag_height = (y64 + drag_height).min(my + mh) - y64.max(my);
+        if y64 >= my - 12
+            && visible_drag_height >= 32.min(drag_height).min(mh)
+            && visible_width >= ((width * 3) / 4).max(200.min(width)).min(mw)
+        {
             return (x, y);
         }
     }
@@ -328,16 +332,22 @@ mod tests {
     #[test]
     fn single_monitor_preserves_reachable_positions_and_recovers_tiny_slivers() {
         let monitors = [(0, 0, 1920, 1040)];
-        for position in [(100, 100), (-292, 100), (1872, 992)] {
+        for position in [(100, 100), (-85, 100), (1665, 1008), (100, -12)] {
             assert_eq!(
                 clamp_window_position(position.0, position.1, 340, 540, &monitors),
                 position
             );
         }
         assert_eq!(
-            clamp_window_position(1873, 100, 340, 540, &monitors),
+            clamp_window_position(1872, 100, 340, 540, &monitors),
             (1580, 100)
         );
+        for position in [(-86, 100), (1666, 100), (100, -13), (100, 1009)] {
+            assert_eq!(
+                clamp_window_position(position.0, position.1, 340, 540, &monitors),
+                (position.0.clamp(0, 1580), position.1.clamp(0, 500))
+            );
+        }
         assert_eq!(
             clamp_window_position(100, -493, 340, 540, &monitors),
             (100, 0)
@@ -352,8 +362,12 @@ mod tests {
             (2200, 400)
         );
         assert_eq!(
+            clamp_window_position(1835, 300, 340, 540, &monitors),
+            (1835, 300)
+        );
+        assert_eq!(
             clamp_window_position(1800, 300, 340, 540, &monitors),
-            (1800, 300)
+            (1580, 300)
         );
         assert_eq!(
             clamp_window_position(2200, 400, 340, 540, &monitors[..1]),
