@@ -9,7 +9,7 @@ async function fixture(browser, { totp = false, initialized = true } = {}) {
  const page = await context.newPage();
  await page.clock.setFixedTime(new Date(now));
  const errors = []; page.on('pageerror', error => errors.push(error.message));
- const state = { authenticated: false, down: false, failAfterReplay: false, eventMode: 'soon', totp, initialized, replayCalls: 0, replayed: [], quickCalls: 0, snoozed: [] };
+ const state = { authenticated: false, down: false, failAfterReplay: false, eventMode: 'soon', totp, initialized, replayCalls: 0, replayed: [], quickCalls: 0, snoozed: [], replayGate: null, replayFinished: 0 };
  const types = Array.from({ length: 16 }, (_, index) => ({ id: 'a' + index, name: ['科研', '阅读', '吃饭', '睡觉'][index] ?? '活动 ' + index, category_id: 'c', category_sort_order: 0, display_order: index, archived_at: null, archived_with_category: false }));
  const categories = { categories: [{ id: 'c', name: '日常', color: '#9CB7A0', sort_order: 0, archived_at: null, types }], display_order: types };
  const settings = { user_id: 'u', primary_timezone: 'Asia/Hong_Kong', theme: 'light', version: 1, updated_at: iso(-100), first_record_start_at: iso(-240), timewheel_reminder_enabled: 0, timewheel_reminder_interval_min: 60, dnd_enabled: 0, dnd_start_hhmm: '23:00', dnd_end_hhmm: '07:00', journal_reminder_enabled: 0, journal_reminder_time_hhmm: '21:00' };
@@ -57,12 +57,14 @@ async function fixture(browser, { totp = false, initialized = true } = {}) {
   if (path === '/sync/replay') {
    state.replayCalls++;
    const intents = request.postDataJSON().intents; state.replayed.push(...intents);
+   await state.replayGate;
    for (const intent of intents) {
     if (intent.intent_type === 'todo.complete') todos.find(todo => todo.id === intent.payload.todo_id).completed_at = iso(0);
     if (intent.intent_type === 'journal.increment') journalCount++;
     if (intent.intent_type === 'journal.clear') journalCount = 0;
     if (intent.intent_type === 'timewheel.quick') records.push({ ...records[0], id: intent.intent_id, activity_type_id: intent.payload.activity_type_id, start_at: records.at(-1).end_at, end_at: iso(-1) });
    }
+   state.replayFinished++;
    return json({ synced_count: intents.length, adjusted_count: 1, affected_modules: ['timewheel', 'todo', 'journal'], results: intents.map((intent, index) => ({ intent_id: intent.intent_id, intent_type: intent.intent_type, status: index === 0 ? 'adjusted' : 'applied', adjusted: index === 0, code: null, message: null, record: null, records: null, todo: null, journal_entry: null })) });
   }
   throw new Error('Unexpected desktop request: ' + method + ' ' + path);
@@ -186,4 +188,39 @@ test('acknowledged intents leave the preview even if the authoritative refresh f
  await expect(page.getByTestId('pending-count')).toHaveCount(0); await expect(page.locator('.desktop-connection')).toHaveText('离线');
  state.failAfterReplay = false; await page.evaluate(() => window.dispatchEvent(new Event('online')));
  await expect(page.locator('.desktop-connection')).toHaveText('已连接'); await expect(page.getByRole('button', { name: '清空喝水' })).toHaveText('2'); expect(state.replayCalls).toBe(1); expect(errors).toEqual([]); await context.close();
+});
+
+test('logout invalidates an in-flight replay and preserves pending work for the next login', async ({ browser }) => {
+ const { context, page, state, login, emit, errors } = await fixture(browser);
+ let release;
+ try {
+  await login(); await expect(page.locator('.timewheel-svg')).toBeVisible();
+  await page.getByRole('tab', { name: '待办', exact: true }).click();
+  state.down = true; await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+  await expect(page.locator('.desktop-connection')).toHaveText('离线');
+  await page.getByRole('checkbox', { name: /待办 1/ }).click();
+  await expect(page.getByTestId('pending-count')).toHaveText('1 条待同步');
+  await page.getByRole('button', { name: '关闭提示' }).click();
+  const pending = () => page.evaluate(() => Object.entries(localStorage).filter(([key]) => key.endsWith('offline-intents.v1')).map(([, value]) => JSON.parse(value).intents).flat());
+  const original = await pending();
+  state.replayGate = new Promise(resolve => { release = resolve; });
+  state.down = false; await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect.poll(() => state.replayCalls).toBe(1);
+  state.authenticated = false;
+  await emit('daywheel://unauthorized', {});
+  await expect(page.getByLabel('服务器地址')).toBeVisible();
+  const response = page.waitForResponse('**/api/v1/sync/replay');
+  release();
+  await (await response).finished();
+  // Let the response handlers and React commit complete before checking the old scope.
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  expect(await pending()).toEqual(original);
+  await expect(page.locator('.desktop-notice')).toHaveCount(0);
+  await login(); await expect(page.locator('.timewheel-svg')).toBeVisible();
+  await expect.poll(() => state.replayFinished).toBe(2);
+  await expect(page.getByTestId('pending-count')).toHaveCount(0);
+  expect(await pending()).toEqual([]);
+  expect(state.replayed.map(intent => intent.intent_id)).toEqual([original[0].intent_id, original[0].intent_id]);
+  expect(errors).toEqual([]);
+ } finally { release?.(); await context.close(); }
 });

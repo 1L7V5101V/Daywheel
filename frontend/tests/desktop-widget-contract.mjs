@@ -69,7 +69,7 @@ try {
  await fixture.start();
  const request = fixture.requests.find(request => request.path === '/timewheel/categories');
  assert.equal(new URL(request.url, 'https://one.example').searchParams.get('include_archived'), 'true');
- const data = fixture.hook.render().snapshot;
+ const data = fixture.session.preview(now);
  const html = renderToStaticMarkup(createElement(WheelWidget, { snapshot: data.wheel, categories: data.categories, occurrences: [], now, busy: false, onIntent: async () => true, onHistory() {}, onOpenCalendar() {}, notice() {} }));
  assert.match(html, /fill="#C76543"[^>]*aria-label="以前的阅读 /);
  assert.ok(!html.includes('已归档活动'));

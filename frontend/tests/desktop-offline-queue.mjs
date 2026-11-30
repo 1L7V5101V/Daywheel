@@ -141,7 +141,7 @@ await check('Inactive replay neither sends requests nor removes acknowledged wor
  active = false; gate.resolve(applied([item]));
  assert.equal(await flight, ''); assert.equal(notices, 0); assert.deepEqual(readOfflineQueue(storage), [item]);
 });
-await check('Unmount, server change and account change stop a 501-intent replay after batch one', async () => {
+await check('Disposal, server change and account change stop a 501-intent replay after batch one', async () => {
  for (const change of ['unmount', 'server', 'account']) {
   const fixture = desktopDataFixture({ pending: 501 }), gate = deferred();
   try {
@@ -150,10 +150,9 @@ await check('Unmount, server change and account change stop a 501-intent replay 
    fixture.state.onRequest = request => { if (request.path === '/sync/replay') { batches.push(request.body.intents); return gate.promise; } };
    const flight = fixture.start();
    await until(() => batches.length === 1); assert.equal(batches[0].length, 500);
-   if (change === 'unmount') fixture.hook.unmount();
+   if (change === 'unmount') fixture.stop();
    else {
-    fixture.hook.render({ ...fixture.props, ...(change === 'server' ? { serverUrl: 'https://two.example' } : { user: { id: 'two' } }) });
-    await fixture.hook.value.sync();
+    await fixture.switchIdentity({ ...fixture.props, ...(change === 'server' ? { serverUrl: 'https://two.example' } : { user: { id: 'two' } }) });
    }
    const notices = [...fixture.notices], connections = [...fixture.connections];
    gate.resolve(applied(batches[0])); await flight;
@@ -185,7 +184,7 @@ await check('Stale settings and snapshot responses cannot launch follow-up reads
    fixture.state.onRequest = request => request.path === (stage === 'settings' ? '/settings' : '/timewheel/records') ? gate.promise : undefined;
    const before = fixture.scoped().getItem('snapshot.v1'), flight = fixture.start();
    await until(() => fixture.requests.some(request => request.path === (stage === 'settings' ? '/settings' : '/timewheel/records')));
-   fixture.hook.unmount();
+   fixture.stop();
    const count = fixture.requests.length;
    gate.resolve(stage === 'settings' ? fixture.snapshot.settings : fixture.snapshot.wheel); await flight;
    assert.equal(fixture.requests.length, count); assert.equal(fixture.scoped().getItem('snapshot.v1'), before);
@@ -205,7 +204,7 @@ await check('sync drains intents queued by act during the final refresh before r
    };
    const flight = fixture.start();
    await until(() => held);
-   assert.equal(await fixture.hook.value.act('todo.complete', { todo_id: 'during-refresh' }), true);
+   assert.equal(await fixture.session.act('todo.complete', { todo_id: 'during-refresh' }), true);
    const added = fixture.queue().at(-1);
    gate.resolve(fixture.snapshot.settings); await flight;
    assert.equal(batches.length, pending + 1);
