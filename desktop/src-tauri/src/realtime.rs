@@ -1,4 +1,6 @@
-use crate::{bridge::normalize_server_url, config::ConnectionStatus, AppState, Credentials};
+use crate::{
+    bridge::normalize_server_url, config::ConnectionStatus, session::Credentials, AppState,
+};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::Value;
 use std::{sync::Arc, time::Duration};
@@ -69,11 +71,11 @@ async fn connect_and_listen(
     credentials: &Credentials,
 ) -> SocketEnd {
     let request = (|| {
-        let mut request = build_ws_url(&credentials.server_url)
+        let mut request = build_ws_url(credentials.server_url())
             .ok()?
             .into_client_request()
             .ok()?;
-        let token = credentials.token.as_deref()?;
+        let token = credentials.token()?;
         let cookie = http::HeaderValue::from_str(&format!("daywheel_session={token}")).ok()?;
         request.headers_mut().insert(http::header::COOKIE, cookie);
         Some(request)
@@ -117,18 +119,17 @@ async fn connect_and_listen(
                         match parse_realtime_message(&text) {
                             Some(RealtimeMessage::Pong) => awaiting_pong = false,
                             Some(event) => {
-                                // Hold the state lock while emitting to reject events from
-                                // sockets invalidated by a server switch or logout.
-                                let current = state.inner.lock().await;
-                                if !credentials.matches(&current) { return SocketEnd::Disconnected; }
-                                match event {
-                                    RealtimeMessage::SyncChanged(raw) => { let _ = app.emit("daywheel://realtime", raw); }
-                                    RealtimeMessage::Reminder { title, body, raw } => {
-                                        let _ = app.emit("daywheel://realtime", raw);
-                                        let _ = show_reminder(app, &title, &body);
+                                let delivered = state.with_current_session(credentials, || {
+                                    match event {
+                                        RealtimeMessage::SyncChanged(raw) => { let _ = app.emit("daywheel://realtime", raw); }
+                                        RealtimeMessage::Reminder { title, body, raw } => {
+                                            let _ = app.emit("daywheel://realtime", raw);
+                                            let _ = show_reminder(app, &title, &body);
+                                        }
+                                        RealtimeMessage::Pong => {}
                                     }
-                                    RealtimeMessage::Pong => {}
-                                }
+                                }).await;
+                                if delivered.is_none() { return SocketEnd::Disconnected; }
                             }
                             None => {}
                         }
@@ -185,11 +186,8 @@ pub(crate) async fn run(app: AppHandle, state: Arc<AppState>, mut changes: watch
             continue;
         }
         // A successful connection resets backoff, including heartbeat failures.
-        {
-            let current = state.inner.lock().await;
-            if credentials.matches(&current) && current.connection == ConnectionStatus::Connected {
-                attempt = 0;
-            }
+        if state.was_connected(&credentials).await {
+            attempt = 0;
         }
         state
             .set_connection(&app, &credentials, ConnectionStatus::Offline)

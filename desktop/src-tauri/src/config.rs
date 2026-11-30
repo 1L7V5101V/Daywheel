@@ -173,6 +173,20 @@ impl SessionStore {
     }
 }
 
+impl crate::session::SessionPersistence for SessionStore {
+    fn load(&self, server_url: &str) -> Result<Option<String>, String> {
+        SessionStore::load(self, server_url)
+    }
+
+    fn save(&self, server_url: &str, token: &str) -> Result<(), String> {
+        SessionStore::save(self, server_url, token)
+    }
+
+    fn clear(&self) -> Result<(), String> {
+        SessionStore::clear(self)
+    }
+}
+
 #[cfg(windows)]
 fn dpapi(input: &[u8], protect: bool) -> Result<Vec<u8>, String> {
     use std::ptr::{null, null_mut};
@@ -255,7 +269,7 @@ pub fn decrypt_session(input: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::sync::atomic::{AtomicU64, Ordering};
 

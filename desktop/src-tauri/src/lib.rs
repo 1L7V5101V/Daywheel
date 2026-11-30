@@ -1,11 +1,13 @@
 pub mod bridge;
 pub mod config;
 pub mod realtime;
+mod session;
 pub mod tray;
 pub mod window_mode;
 
 use bridge::{ApiReply, ApiRequest, CookieUpdate};
 use config::{ConnectionStatus, DesktopConfig, DesktopState, SessionStore, WindowMode};
+use session::{Credentials, SessionEffects, SessionEvent, WindowsSession};
 use std::{path::PathBuf, sync::Arc, time::Duration};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_autostart::ManagerExt as AutostartExt;
@@ -16,9 +18,7 @@ use window_mode::DisplayInteractionState;
 
 pub(crate) struct RuntimeState {
     config: DesktopConfig,
-    token: Option<String>,
-    generation: u64,
-    connection: ConnectionStatus,
+    session: WindowsSession<SessionStore>,
     shortcut_error: Option<String>,
     display_interaction: DisplayInteractionState,
     ignore_cursor_events: bool,
@@ -28,32 +28,40 @@ impl RuntimeState {
     fn desktop_state(&self) -> DesktopState {
         DesktopState::from_config(
             &self.config,
-            self.connection,
+            self.session.connection(),
             self.shortcut_error.as_deref(),
         )
     }
 }
 
-// Never derive Debug for credentials or managed state.
-pub(crate) struct Credentials {
-    server_url: String,
-    token: Option<String>,
-    generation: u64,
+struct TauriSessionEffects<'a> {
+    app: &'a AppHandle,
+    reconnect: &'a watch::Sender<u64>,
 }
 
-impl Credentials {
-    fn matches(&self, current: &RuntimeState) -> bool {
-        self.server_url == current.config.server_url && self.generation == current.generation
-    }
-    fn can_connect(&self) -> bool {
-        !self.server_url.is_empty() && self.token.is_some()
+impl SessionEffects for TauriSessionEffects<'_> {
+    fn emit(&self, event: SessionEvent) {
+        match event {
+            SessionEvent::Connection(status) => {
+                let _ = self.app.emit(
+                    "daywheel://connection",
+                    serde_json::json!({ "status": status }),
+                );
+            }
+            SessionEvent::Reconnect => {
+                self.reconnect
+                    .send_modify(|version| *version = version.wrapping_add(1));
+            }
+            SessionEvent::Unauthorized => {
+                let _ = self.app.emit("daywheel://unauthorized", ());
+            }
+        }
     }
 }
 
 pub struct AppState {
     inner: Mutex<RuntimeState>,
     config_dir: PathBuf,
-    session_store: SessionStore,
     client: reqwest::Client,
     reconnect: watch::Sender<u64>,
     mode_changes: watch::Sender<u64>,
@@ -62,14 +70,7 @@ pub struct AppState {
 impl AppState {
     fn new(config_dir: PathBuf) -> Result<Self, String> {
         let config = DesktopConfig::load(&config_dir)?;
-        let session_store = SessionStore::new(&config_dir);
-        let token = match session_store.load(&config.server_url) {
-            Ok(token) => token,
-            Err(_) => {
-                session_store.clear()?;
-                None
-            }
-        };
+        let session = WindowsSession::load(&config.server_url, SessionStore::new(&config_dir))?;
         let client = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(Duration::from_secs(10))
@@ -82,15 +83,12 @@ impl AppState {
         Ok(Self {
             inner: Mutex::new(RuntimeState {
                 config,
-                token,
-                generation: 0,
-                connection: ConnectionStatus::Offline,
+                session,
                 shortcut_error: None,
                 display_interaction: DisplayInteractionState::default(),
                 ignore_cursor_events,
             }),
             config_dir,
-            session_store,
             client,
             reconnect,
             mode_changes,
@@ -98,11 +96,13 @@ impl AppState {
     }
 
     async fn credentials(&self) -> Credentials {
-        let current = self.inner.lock().await;
-        Credentials {
-            server_url: current.config.server_url.clone(),
-            token: current.token.clone(),
-            generation: current.generation,
+        self.inner.lock().await.session.credentials()
+    }
+
+    fn session_effects<'a>(&'a self, app: &'a AppHandle) -> TauriSessionEffects<'a> {
+        TauriSessionEffects {
+            app,
+            reconnect: &self.reconnect,
         }
     }
 
@@ -122,14 +122,11 @@ impl AppState {
         credentials: &Credentials,
         status: ConnectionStatus,
     ) {
-        let mut current = self.inner.lock().await;
-        if credentials.matches(&current) && current.connection != status {
-            current.connection = status;
-            let _ = app.emit(
-                "daywheel://connection",
-                serde_json::json!({ "status": status }),
-            );
-        }
+        self.inner.lock().await.session.set_connection(
+            credentials,
+            status,
+            &self.session_effects(app),
+        );
     }
 
     async fn apply_cookie_update(
@@ -138,41 +135,11 @@ impl AppState {
         credentials: &Credentials,
         update: CookieUpdate,
     ) -> Result<(), String> {
-        if matches!(update, CookieUpdate::NoChange) {
-            return Ok(());
-        }
-        let mut current = self.inner.lock().await;
-        if !credentials.matches(&current) {
-            return Ok(());
-        }
-        let persistence = match update {
-            CookieUpdate::Set(token) => {
-                if current.token.as_deref() == Some(token.as_str()) {
-                    return Ok(());
-                }
-                self.session_store
-                    .save(&current.config.server_url, &token)?;
-                current.token = Some(token);
-                Ok(())
-            }
-            CookieUpdate::Clear => {
-                current.token = None;
-                self.session_store.clear()
-            }
-            CookieUpdate::NoChange => return Ok(()),
-        };
-        current.generation = current.generation.wrapping_add(1);
-        current.connection = if current.token.is_some() {
-            ConnectionStatus::Connecting
-        } else {
-            ConnectionStatus::Offline
-        };
-        let _ = app.emit(
-            "daywheel://connection",
-            serde_json::json!({ "status": current.connection }),
-        );
-        self.request_reconnect();
-        persistence
+        self.inner.lock().await.session.apply_cookie(
+            credentials,
+            update,
+            &self.session_effects(app),
+        )
     }
 
     async fn invalidate_session(
@@ -180,21 +147,28 @@ impl AppState {
         app: &AppHandle,
         credentials: &Credentials,
     ) -> Result<(), String> {
-        let mut current = self.inner.lock().await;
-        if !credentials.matches(&current) {
-            return Ok(());
-        }
-        current.token = None;
-        current.generation = current.generation.wrapping_add(1);
-        current.connection = ConnectionStatus::Offline;
-        let result = self.session_store.clear();
-        self.request_reconnect();
-        let _ = app.emit(
-            "daywheel://connection",
-            serde_json::json!({ "status": "offline" }),
-        );
-        let _ = app.emit("daywheel://unauthorized", ());
-        result
+        self.inner
+            .lock()
+            .await
+            .session
+            .invalidate(credentials, &self.session_effects(app))
+    }
+
+    async fn with_current_session<T>(
+        &self,
+        credentials: &Credentials,
+        action: impl FnOnce() -> T,
+    ) -> Option<T> {
+        // Keep the lock through delivery so a switch/logout cannot race an event.
+        self.inner
+            .lock()
+            .await
+            .session
+            .with_current(credentials, action)
+    }
+
+    async fn was_connected(&self, credentials: &Credentials) -> bool {
+        self.inner.lock().await.session.was_connected(credentials)
     }
 }
 
@@ -224,24 +198,17 @@ async fn set_server_url(
     state: State<'_, Arc<AppState>>,
     server_url: String,
 ) -> Result<DesktopState, String> {
-    let server_url = bridge::normalize_server_url(&server_url)?;
     let mut current = state.inner.lock().await;
-    if current.config.server_url != server_url {
-        let mut config = current.config.clone();
-        config.server_url = server_url;
-        // Clear memory even if saving fails; no in-flight response can restore it.
-        current.token = None;
-        current.generation = current.generation.wrapping_add(1);
-        current.connection = ConnectionStatus::Offline;
-        state.request_reconnect();
-        let _ = app.emit(
-            "daywheel://connection",
-            serde_json::json!({ "status": "offline" }),
-        );
-        state.session_store.clear()?;
-        config.save(&state.config_dir)?;
-        current.config = config;
-    }
+    let mut config = current.config.clone();
+    current.session.switch_server(
+        &server_url,
+        |normalized| {
+            config.server_url = normalized.to_owned();
+            config.save(&state.config_dir)
+        },
+        &state.session_effects(&app),
+    )?;
+    current.config = config;
     Ok(current.desktop_state())
 }
 
@@ -393,17 +360,12 @@ fn notify_reminder(app: AppHandle, reminder: serde_json::Value) -> Result<(), St
 
 #[tauri::command]
 async fn clear_session(app: AppHandle, state: State<'_, Arc<AppState>>) -> Result<(), String> {
-    let mut current = state.inner.lock().await;
-    current.token = None;
-    current.generation = current.generation.wrapping_add(1);
-    current.connection = ConnectionStatus::Offline;
-    let result = state.session_store.clear();
-    state.request_reconnect();
-    let _ = app.emit(
-        "daywheel://connection",
-        serde_json::json!({ "status": "offline" }),
-    );
-    result
+    state
+        .inner
+        .lock()
+        .await
+        .session
+        .clear(&state.session_effects(&app))
 }
 
 fn register_mode_shortcut(app: &AppHandle, shortcut: &str) -> Result<(), String> {
@@ -550,37 +512,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn stale_credentials_cannot_restore_an_old_session() {
-        let mut current = RuntimeState {
-            config: DesktopConfig::default(),
-            token: None,
-            generation: 2,
-            connection: ConnectionStatus::Offline,
-            shortcut_error: None,
-            display_interaction: DisplayInteractionState::default(),
-            ignore_cursor_events: false,
-        };
-        let credentials = Credentials {
-            server_url: String::new(),
-            token: None,
-            generation: 2,
-        };
-        assert!(credentials.matches(&current));
-        current.generation += 1;
-        assert!(!credentials.matches(&current));
-        current.generation = 2;
-        current.config.server_url = "https://other.example".into();
-        assert!(!credentials.matches(&current));
-    }
-
-    #[test]
     fn shortcut_registration_failure_is_in_every_runtime_snapshot() {
+        let dir = config::tests::TestDir::new();
         let error = "Shortcut is already registered";
         let current = RuntimeState {
             config: DesktopConfig::default(),
-            token: None,
-            generation: 0,
-            connection: ConnectionStatus::Offline,
+            session: WindowsSession::load("", SessionStore::new(&dir.0)).unwrap(),
             shortcut_error: Some(error.into()),
             display_interaction: DisplayInteractionState::default(),
             ignore_cursor_events: false,

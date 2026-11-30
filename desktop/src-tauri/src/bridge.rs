@@ -1,4 +1,5 @@
-use crate::{config::ConnectionStatus, AppState, Credentials};
+pub use crate::session::CookieUpdate;
+use crate::{config::ConnectionStatus, session::Credentials, AppState};
 use reqwest::{header, Method};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, sync::Arc, time::SystemTime};
@@ -68,14 +69,6 @@ pub(crate) fn valid_session_token(token: &str) -> bool {
                 0x21 | 0x23..=0x2b | 0x2d..=0x3a | 0x3c..=0x5b | 0x5d..=0x7e
             )
         })
-}
-
-// Deliberately no Debug: Set contains a credential.
-#[derive(PartialEq, Eq)]
-pub enum CookieUpdate {
-    NoChange,
-    Set(String),
-    Clear,
 }
 
 pub fn extract_session_cookie_update(set_cookie_headers: &[&str]) -> CookieUpdate {
@@ -178,10 +171,10 @@ pub async fn execute_api_request(
     let method =
         Method::from_bytes(request.method.as_bytes()).map_err(|_| "Invalid HTTP method")?;
     let credentials = state.credentials().await;
-    if credentials.server_url.is_empty() {
+    if credentials.server_url().is_empty() {
         return Ok(network_failure(app, state, &credentials).await);
     }
-    let url = format!("{}/api/v1{}", credentials.server_url, request.path);
+    let url = format!("{}/api/v1{}", credentials.server_url(), request.path);
     let mut outbound = state.client.request(method, url);
     for (name, value) in request.headers.unwrap_or_default() {
         let name = header::HeaderName::from_bytes(name.as_bytes())
@@ -192,7 +185,7 @@ pub async fn execute_api_request(
             outbound = outbound.header(name, value);
         }
     }
-    if let Some(token) = &credentials.token {
+    if let Some(token) = credentials.token() {
         outbound = outbound.header(header::COOKIE, format!("daywheel_session={token}"));
     }
     if let Some(body) = request.body {

@@ -71,6 +71,10 @@ DPAPI 将会话绑定到当前 Windows 用户；加密失败时不会回退为�
 
 快照和待同步操作保存在 WebView 本地存储，按服务器地址与用户 ID 隔离；它们不属于 `session.bin` 的 DPAPI 加密内容。
 
+`src-tauri/src/session.rs` 的 `WindowsSession` module 统一管理凭据代次、会话失效、连接状态和持久化次序。HTTP Cookie 更新、HTTP / WebSocket 认证失败、退出登录与切换服务器均通过这个 interface 执行。实时消息也通过当前会话检查，失效连接的消息不能继续投递。
+
+保存新 Cookie 失败时保留原来的有效会话；清会话或切换服务器时，先使内存凭据失效，即使删除文件失败也会触发重连及相应通知。新服务器地址只有在会话文件清理及配置保存都成功后才生效。DPAPI storage adapter 与 Tauri event adapter 负责实际读写和通知，测试使用内存及失败 adapter 验证整段转换，并保留真实 DPAPI 往返验证。
+
 ## 窗口操作与提醒
 
 - **操作模式 `interactive`**：响应点击、滚动与输入，可拖动顶部日期移动窗口，通过右上角 `...` 打开设置。
