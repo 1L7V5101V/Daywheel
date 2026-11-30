@@ -49,6 +49,7 @@ curl "$DAYWHEEL_URL/api/v1/settings" \
 | GET | `/data/export/ics` | ICS 日历导出（RFC 5545），支持 `from` / `to` 日期 |
 | POST | `/data/import/preview` | 校验文件文本并生成预览 |
 | POST | `/data/import/confirm` | 以预览令牌确认导入 |
+| POST | `/sync/replay` | 幂等重放桌面端离线操作，最多 500 条 |
 
 ## curl 示例
 
@@ -125,6 +126,76 @@ curl --get "$DAYWHEEL_URL/api/v1/calendar/comparison" \
 ```
 
 CSV 的 `module` 可选 `timewheel`、`todo`、`journal`。导出日期按主时区计算并包含结束日期；实际记录按区间相交筛选，待办按创建日期筛选，日志按记录日期筛选。留空导出全部。
+
+## 离线意图重放
+
+`POST /api/v1/sync/replay` 接受 `daywheel_session` Cookie 会话或具有 `write` 权限的 PAT。`read` PAT 返回 403。桌面端通过此接口提交离线期间记录的操作，其他客户端也可按相同协议调用。
+
+请求结构以 [`backend/app/schemas/sync.py`](../backend/app/schemas/sync.py) 为准：
+
+| 字段 | 约束与用途 |
+| --- | --- |
+| `intents` | 必填数组，最多 500 条；空数组合法 |
+| `intents[].intent_id` | 必填字符串，1–128 字符；一次操作的稳定 ID，重试必须沿用 |
+| `intents[].client_seq` | 必填非负整数，用于相同时刻的操作排序 |
+| `intents[].intent_type` | 必填，只支持下表七种类型 |
+| `intents[].triggered_at` | 必填，操作发生的时刻；带时区且精确到秒的 ISO-8601 字符串，或整数 Unix 秒 |
+| `intents[].payload` | 对象，默认 `{}`，字段取决于操作类型 |
+| `intents[].preview` | 可选对象或 `null`；`start_at`、`end_at` 均可省略或为 `null`，时间格式同 `triggered_at`；用于比较本机预览与实际重放区间 |
+
+| `intent_type` | `payload` |
+| --- | --- |
+| `timewheel.quick` | `activity_type_id` |
+| `timewheel.backfill` | 必填 `end_at`；选择 `activity_type_id` 或 `is_unrecorded: true`，可附 `note`；默认 `activity_type_id: null`、`is_unrecorded: false`、`note: ""` |
+| `timewheel.mark_unrecorded` | `{}`，填补触发时刻之前的空缺 |
+| `todo.complete` | `todo_id` |
+| `todo.uncomplete` | `todo_id` |
+| `journal.increment` | `item_id`、`entry_date`，日期为 `YYYY-MM-DD` |
+| `journal.clear` | `item_id`、`entry_date`，日期为 `YYYY-MM-DD` |
+
+服务器按 `triggered_at`、`client_seq`、`intent_id` 排序执行，每条操作使用独立保存点。`intent_id` 的幂等范围是当前用户，跨批次重复提交会返回已保存的结果，不会再次执行。即使修改类型或正文，相同 ID 仍命中原结果，因此只应将新 ID 分配给新操作。
+
+时钟容差以服务器接收批次时的时间为准。`triggered_at` 超前不超过 60 秒时，执行时刻截到服务器当前时间并标记调整；超前超过 60 秒时，该项返回 `status: "conflict"`、`code: "FUTURE_TIMESTAMP"`。过去的时刻不受这条规则限制。已处理 ID 的重试直接返回缓存结果。补录结束时间还会限制在触发时刻以内，已被其他设备占用的区间会按服务器记录调整。已归档的活动或日志项不能产生新的离线记录。
+
+成功响应为 HTTP 200，单项业务冲突通过 `results` 返回：
+
+| 字段 | 含义 |
+| --- | --- |
+| `synced_count` | 按不同 `intent_id` 计数，包含 `applied`、`adjusted`、`skipped`，不含 `conflict`；包含命中缓存的结果 |
+| `adjusted_count` | 按不同 ID 统计 `adjusted: true` 的结果，可能包含冲突 |
+| `affected_modules` | 本次实际写入的模块，取值为 `timewheel`、`todo`、`journal`；仅返回缓存结果不会产生受影响模块 |
+| `results` | 按执行顺序返回每项结果，包含重复 ID 对应的缓存结果 |
+| `results[].intent_id`、`intent_type` | 对应的操作 ID 与类型 |
+| `results[].status`、`adjusted` | `applied` / `adjusted` / `skipped` / `conflict`；是否发生调整 |
+| `results[].code`、`message` | 可空的业务代码与说明 |
+| `results[].record`、`records` | 可空的单条时间轮记录或记录数组 |
+| `results[].todo` | 可空的待办对象 |
+| `results[].journal_entry` | 可空的日志记录；清空结果为 `{ "item_id": "…", "entry_date": "…", "count": 0 }` |
+
+`applied` 表示正常应用，`adjusted` 表示服务器校正后的结果，`skipped` 表示终结且无需执行，`conflict` 表示该操作无法应用。四种状态均为已处理结果，客户端应移出待重放队列，并按需显示冲突说明；网络失败或缺少对应结果时保留原操作。超过 500 条、未知类型或请求字段不合法返回 422。
+
+事务提交后，服务器对每个受影响模块广播 WebSocket 消息 `{"type":"sync.changed","module":"todo","reason":"offline.replayed","timestamp":"2026-11-30T04:00:00Z"}`，客户端据此刷新权威数据。
+
+以下示例沿用前文的 POSIX shell 环境变量。先从 `GET /todos` 取得真实 `todo_id`，将正文保存后再发送；请求失败重试时复用同一个文件，保留 ID 与原始时间：
+
+```sh
+export TODO_ID='替换为已有待办ID'
+python - <<'PY' > offline-replay.json
+import datetime, json, os, uuid
+print(json.dumps({"intents": [{
+    "intent_id": str(uuid.uuid4()),
+    "client_seq": 1,
+    "intent_type": "todo.complete",
+    "triggered_at": datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat(),
+    "payload": {"todo_id": os.environ["TODO_ID"]}
+}]}))
+PY
+curl --fail-with-body -X POST "$DAYWHEEL_URL/api/v1/sync/replay" \
+  -H "Authorization: Bearer $DAYWHEEL_TOKEN" -H 'Content-Type: application/json' \
+  --data-binary @offline-replay.json
+```
+
+使用 Cookie 时将 Authorization 请求头换为 `--cookie cookies.txt`，其中 `cookies.txt` 是登录时保存的 Cookie jar。
 
 ## 两步导入
 
