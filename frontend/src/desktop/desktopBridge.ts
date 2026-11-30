@@ -15,6 +15,8 @@ export interface DesktopState {
 }
 export interface DesktopEvents {
  'daywheel://mode-changed': { mode: DesktopWindowMode };
+ 'daywheel://state-changed': DesktopState;
+ 'daywheel://native-error': { message: string };
  'daywheel://hover-fade': { faded: boolean };
  'daywheel://temp-interactive': { active: boolean };
  'daywheel://realtime': unknown;
@@ -57,6 +59,7 @@ export function createDesktopBridge(options: {
  let state: DesktopState = { serverUrl: '', mode: 'interactive', opacity: .88, alwaysOnTop: false, autostart: false, shortcut: 'Ctrl+Shift+D', ...saved, connectionStatus: 'connecting' };
  const listeners = new Map<string, Set<(payload: unknown) => void>>();
  const applyEvent = (event: string, payload: unknown) => {
+  if (event === 'daywheel://state-changed') state = { ...(payload as DesktopState) };
   if (event === 'daywheel://mode-changed') state = { ...state, mode: (payload as DesktopEvents['daywheel://mode-changed']).mode };
   if (event === 'daywheel://connection') state = { ...state, connectionStatus: (payload as DesktopEvents['daywheel://connection']).status };
  };
@@ -71,7 +74,7 @@ export function createDesktopBridge(options: {
  };
  async function change(command: string, args: Record<string, unknown>, patch: Partial<DesktopState>) {
   const result = invoke ? await invoke<DesktopState | null>(command, args) : null;
-  return update(result ?? patch);
+  return update(result ? { ...result, shortcutError: result.shortcutError } : patch);
  }
  async function listen<K extends keyof DesktopEvents>(event: K, callback: (payload: DesktopEvents[K]) => void): Promise<Unlisten> {
   const cb = (payload: unknown) => { applyEvent(event, payload); callback(payload as DesktopEvents[K]); };
@@ -105,7 +108,7 @@ export function createDesktopBridge(options: {
    if (!reply || reply.status === 0) throw new TypeError('Desktop network request failed');
    return new Response([204, 205, 304].includes(reply.status) ? null : reply.body ?? null, { status: reply.status, headers: reply.headers });
   },
-  async getDesktopState() { if (invoke) state = { ...state, ...await invoke<DesktopState>('get_desktop_state') }; return { ...state }; },
+  async getDesktopState() { if (invoke) state = { ...state, shortcutError: undefined, ...await invoke<DesktopState>('get_desktop_state') }; return { ...state }; },
   async setServerUrl(serverUrl: string) { return change('set_server_url', { serverUrl: normalizeServerUrl(serverUrl) }, { serverUrl: normalizeServerUrl(serverUrl) }); },
   async setWindowMode(mode: DesktopWindowMode) { const next = await change('set_window_mode', { mode }, { mode }); if (!invoke) emit('daywheel://mode-changed', { mode }); return next; },
   setOpacity: (opacity: number) => change('set_opacity', { opacity: Math.min(1, Math.max(.35, opacity)) }, { opacity: Math.min(1, Math.max(.35, opacity)) }),

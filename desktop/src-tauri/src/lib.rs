@@ -1,20 +1,37 @@
 pub mod bridge;
 pub mod config;
 pub mod realtime;
+pub mod tray;
+pub mod window_mode;
 
 use bridge::{ApiReply, ApiRequest, CookieUpdate};
 use config::{ConnectionStatus, DesktopConfig, DesktopState, SessionStore, WindowMode};
 use std::{path::PathBuf, sync::Arc, time::Duration};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_autostart::ManagerExt as AutostartExt;
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use tauri_plugin_opener::OpenerExt;
 use tokio::sync::{watch, Mutex};
+use window_mode::DisplayInteractionState;
 
 pub(crate) struct RuntimeState {
     config: DesktopConfig,
     token: Option<String>,
     generation: u64,
     connection: ConnectionStatus,
+    shortcut_error: Option<String>,
+    display_interaction: DisplayInteractionState,
+    ignore_cursor_events: bool,
+}
+
+impl RuntimeState {
+    fn desktop_state(&self) -> DesktopState {
+        DesktopState::from_config(
+            &self.config,
+            self.connection,
+            self.shortcut_error.as_deref(),
+        )
+    }
 }
 
 // Never derive Debug for credentials or managed state.
@@ -39,6 +56,7 @@ pub struct AppState {
     session_store: SessionStore,
     client: reqwest::Client,
     reconnect: watch::Sender<u64>,
+    mode_changes: watch::Sender<u64>,
 }
 
 impl AppState {
@@ -59,17 +77,23 @@ impl AppState {
             .build()
             .map_err(|_| "Could not initialize HTTP client")?;
         let (reconnect, _) = watch::channel(0);
+        let (mode_changes, _) = watch::channel(0);
+        let ignore_cursor_events = config.mode == WindowMode::Display;
         Ok(Self {
             inner: Mutex::new(RuntimeState {
                 config,
                 token,
                 generation: 0,
                 connection: ConnectionStatus::Offline,
+                shortcut_error: None,
+                display_interaction: DisplayInteractionState::default(),
+                ignore_cursor_events,
             }),
             config_dir,
             session_store,
             client,
             reconnect,
+            mode_changes,
         })
     }
 
@@ -85,6 +109,11 @@ impl AppState {
     fn request_reconnect(&self) {
         self.reconnect
             .send_modify(|version| *version = version.wrapping_add(1));
+    }
+
+    fn emit_desktop_state(&self, app: &AppHandle, current: &RuntimeState) {
+        tray::sync_tray_checks(app, &current.config);
+        let _ = app.emit("daywheel://state-changed", current.desktop_state());
     }
 
     async fn set_connection(
@@ -186,10 +215,7 @@ async fn api_request(
 #[tauri::command]
 async fn get_desktop_state(state: State<'_, Arc<AppState>>) -> Result<DesktopState, String> {
     let current = state.inner.lock().await;
-    Ok(DesktopState::from_config(
-        &current.config,
-        current.connection,
-    ))
+    Ok(current.desktop_state())
 }
 
 #[tauri::command(rename_all = "camelCase")]
@@ -216,10 +242,7 @@ async fn set_server_url(
         config.save(&state.config_dir)?;
         current.config = config;
     }
-    Ok(DesktopState::from_config(
-        &current.config,
-        current.connection,
-    ))
+    Ok(current.desktop_state())
 }
 
 #[tauri::command]
@@ -228,26 +251,7 @@ async fn set_window_mode(
     state: State<'_, Arc<AppState>>,
     mode: WindowMode,
 ) -> Result<DesktopState, String> {
-    let mut current = state.inner.lock().await;
-    let mut config = current.config.clone();
-    config.mode = mode;
-    let window = main_window(&app)?;
-    window
-        .set_ignore_cursor_events(mode == WindowMode::Display)
-        .map_err(|_| "Could not change window mode")?;
-    if let Err(error) = config.save(&state.config_dir) {
-        let _ = window.set_ignore_cursor_events(current.config.mode == WindowMode::Display);
-        return Err(error);
-    }
-    current.config = config;
-    let _ = app.emit(
-        "daywheel://mode-changed",
-        serde_json::json!({ "mode": mode }),
-    );
-    Ok(DesktopState::from_config(
-        &current.config,
-        current.connection,
-    ))
+    window_mode::apply_window_mode(&app, &state, mode).await
 }
 
 #[tauri::command]
@@ -264,10 +268,7 @@ async fn set_opacity(
     config.save(&state.config_dir)?;
     current.config = config;
     // DesktopApp renders --desktop-opacity from the returned state.
-    Ok(DesktopState::from_config(
-        &current.config,
-        current.connection,
-    ))
+    Ok(current.desktop_state())
 }
 
 #[tauri::command(rename_all = "camelCase")]
@@ -276,22 +277,31 @@ async fn set_always_on_top(
     state: State<'_, Arc<AppState>>,
     always_on_top: bool,
 ) -> Result<DesktopState, String> {
+    update_always_on_top(&app, &state, Some(always_on_top)).await
+}
+
+// None toggles under the same lock used by explicit command updates.
+async fn update_always_on_top(
+    app: &AppHandle,
+    state: &AppState,
+    value: Option<bool>,
+) -> Result<DesktopState, String> {
     let mut current = state.inner.lock().await;
+    let always_on_top = value.unwrap_or(!current.config.always_on_top);
     let mut config = current.config.clone();
     config.always_on_top = always_on_top;
-    let window = main_window(&app)?;
+    let window = main_window(app)?;
     window
         .set_always_on_top(always_on_top)
         .map_err(|_| "Could not change window stacking")?;
     if let Err(error) = config.save(&state.config_dir) {
         let _ = window.set_always_on_top(current.config.always_on_top);
+        tray::sync_tray_checks(app, &current.config);
         return Err(error);
     }
     current.config = config;
-    Ok(DesktopState::from_config(
-        &current.config,
-        current.connection,
-    ))
+    state.emit_desktop_state(app, &current);
+    Ok(current.desktop_state())
 }
 
 #[tauri::command]
@@ -300,7 +310,16 @@ async fn set_autostart(
     state: State<'_, Arc<AppState>>,
     autostart: bool,
 ) -> Result<DesktopState, String> {
+    update_autostart(&app, &state, Some(autostart)).await
+}
+
+async fn update_autostart(
+    app: &AppHandle,
+    state: &AppState,
+    value: Option<bool>,
+) -> Result<DesktopState, String> {
     let mut current = state.inner.lock().await;
+    let autostart = value.unwrap_or(!current.config.autostart);
     let mut config = current.config.clone();
     config.autostart = autostart;
     let manager = app.autolaunch();
@@ -319,13 +338,12 @@ async fn set_autostart(
         } else {
             manager.disable()
         };
+        tray::sync_tray_checks(app, &current.config);
         return Err(error);
     }
     current.config = config;
-    Ok(DesktopState::from_config(
-        &current.config,
-        current.connection,
-    ))
+    state.emit_desktop_state(app, &current);
+    Ok(current.desktop_state())
 }
 
 #[tauri::command]
@@ -388,6 +406,26 @@ async fn clear_session(app: AppHandle, state: State<'_, Arc<AppState>>) -> Resul
     result
 }
 
+fn register_mode_shortcut(app: &AppHandle, shortcut: &str) -> Result<(), String> {
+    let shortcut = shortcut
+        .parse::<Shortcut>()
+        .map_err(|error| error.to_string())?;
+    app.global_shortcut()
+        .on_shortcut(shortcut, |app, _, event| {
+            if event.state != ShortcutState::Pressed {
+                return;
+            }
+            let app = app.clone();
+            let state = app.state::<Arc<AppState>>().inner().clone();
+            tauri::async_runtime::spawn(async move {
+                if let Err(error) = window_mode::toggle_window_mode(&app, &state).await {
+                    tray::report_action_error(&app, error);
+                }
+            });
+        })
+        .map_err(|error| error.to_string())
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
@@ -414,7 +452,7 @@ pub fn run() {
         .setup(|app| {
             let config_dir = app.path().app_config_dir()?;
             let state = Arc::new(AppState::new(config_dir).map_err(std::io::Error::other)?);
-            let config = state.inner.blocking_lock().config.clone();
+            let mut config = state.inner.blocking_lock().config.clone();
             let window = app
                 .get_webview_window("main")
                 .ok_or("Main window is unavailable")?;
@@ -423,13 +461,36 @@ pub fn run() {
                 config.window_height,
             ))?;
             if let (Some(x), Some(y)) = (config.window_x, config.window_y) {
+                let (x, y) = window_mode::clamp_to_available_monitors(&window, x, y)
+                    .map_err(std::io::Error::other)?;
                 window.set_position(tauri::PhysicalPosition::new(x, y))?;
+                if (Some(x), Some(y)) != (config.window_x, config.window_y) {
+                    config.window_x = Some(x);
+                    config.window_y = Some(y);
+                    config
+                        .save(&state.config_dir)
+                        .map_err(std::io::Error::other)?;
+                    state.inner.blocking_lock().config = config.clone();
+                }
             }
             window.set_always_on_top(config.always_on_top)?;
             window.set_ignore_cursor_events(config.mode == WindowMode::Display)?;
             let geometry_state = state.clone();
             let geometry_window = window.clone();
             window.on_window_event(move |event| {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    if geometry_window.hide().is_err() {
+                        tray::report_action_error(
+                            geometry_window.app_handle(),
+                            "Could not hide window".into(),
+                        );
+                    }
+                    return;
+                }
+                if geometry_window.is_minimized().unwrap_or(false) {
+                    return;
+                }
                 let position = match event {
                     tauri::WindowEvent::Moved(position) => Some(*position),
                     _ => None,
@@ -465,6 +526,18 @@ pub fn run() {
             });
             let reconnect = state.reconnect.subscribe();
             app.manage(state.clone());
+            tray::setup(app.handle(), &config)?;
+            if let Err(error) = register_mode_shortcut(app.handle(), &config.shortcut) {
+                let mut current = state.inner.blocking_lock();
+                current.shortcut_error = Some(error);
+                state.emit_desktop_state(app.handle(), &current);
+            }
+            #[cfg(windows)]
+            tauri::async_runtime::spawn(window_mode::run_display_poller(
+                app.handle().clone(),
+                state.clone(),
+                state.mode_changes.subscribe(),
+            ));
             tauri::async_runtime::spawn(realtime::run(app.handle().clone(), state, reconnect));
             Ok(())
         })
@@ -483,6 +556,9 @@ mod tests {
             token: None,
             generation: 2,
             connection: ConnectionStatus::Offline,
+            shortcut_error: None,
+            display_interaction: DisplayInteractionState::default(),
+            ignore_cursor_events: false,
         };
         let credentials = Credentials {
             server_url: String::new(),
@@ -495,5 +571,24 @@ mod tests {
         current.generation = 2;
         current.config.server_url = "https://other.example".into();
         assert!(!credentials.matches(&current));
+    }
+
+    #[test]
+    fn shortcut_registration_failure_is_in_every_runtime_snapshot() {
+        let error = "Shortcut is already registered";
+        let current = RuntimeState {
+            config: DesktopConfig::default(),
+            token: None,
+            generation: 0,
+            connection: ConnectionStatus::Offline,
+            shortcut_error: Some(error.into()),
+            display_interaction: DisplayInteractionState::default(),
+            ignore_cursor_events: false,
+        };
+        let state = current.desktop_state();
+        assert_eq!(state.shortcut_error.as_deref(), Some(error));
+        assert_eq!(serde_json::to_value(state).unwrap()["shortcutError"], error);
+        assert!("not-a-shortcut".parse::<Shortcut>().is_err());
+        assert!(current.config.shortcut.parse::<Shortcut>().is_ok());
     }
 }

@@ -106,7 +106,12 @@ export default function DesktopApp({ bridge }: { bridge: DesktopBridge }) {
  useEffect(() => {
   const stops: (() => void)[] = []; let disposed = false;
   const listen = (promise: Promise<() => void>) => { void promise.then(stop => { if (disposed) stop(); else stops.push(stop); }).catch(error => notice(error.message)); };
-  listen(bridge.listen('daywheel://mode-changed', value => setState(old => ({ ...old, mode: value.mode }))));
+  listen(bridge.listen('daywheel://mode-changed', value => {
+   setState(old => ({ ...old, mode: value.mode }));
+   if (value.mode === 'interactive') { setFaded(false); setTemporary(false); }
+  }));
+  listen(bridge.listen('daywheel://state-changed', value => setState(value)));
+  listen(bridge.listen('daywheel://native-error', value => notice(value.message)));
   listen(bridge.listen('daywheel://hover-fade', value => setFaded(value.faded)));
   listen(bridge.listen('daywheel://temp-interactive', value => setTemporary(value.active)));
   listen(bridge.listen('daywheel://unauthorized', invalidateSession));

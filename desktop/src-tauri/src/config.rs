@@ -96,7 +96,11 @@ pub struct DesktopState {
 }
 
 impl DesktopState {
-    pub fn from_config(config: &DesktopConfig, connection_status: ConnectionStatus) -> Self {
+    pub fn from_config(
+        config: &DesktopConfig,
+        connection_status: ConnectionStatus,
+        shortcut_error: Option<&str>,
+    ) -> Self {
         Self {
             server_url: config.server_url.clone(),
             mode: config.mode,
@@ -104,7 +108,7 @@ impl DesktopState {
             always_on_top: config.always_on_top,
             autostart: config.autostart,
             shortcut: config.shortcut.clone(),
-            shortcut_error: None,
+            shortcut_error: shortcut_error.map(str::to_owned),
             connection_status,
         }
     }
@@ -315,8 +319,11 @@ mod tests {
 
     #[test]
     fn state_serializes_exact_bridge_fields() {
-        let mut state =
-            DesktopState::from_config(&DesktopConfig::default(), ConnectionStatus::Connecting);
+        let state = DesktopState::from_config(
+            &DesktopConfig::default(),
+            ConnectionStatus::Connecting,
+            None,
+        );
         assert_eq!(
             serde_json::to_value(&state).unwrap(),
             serde_json::json!({
@@ -324,7 +331,11 @@ mod tests {
                 "autostart":false, "shortcut":"Ctrl+Shift+D", "connectionStatus":"connecting"
             })
         );
-        state.shortcut_error = Some("Shortcut unavailable".into());
+        let state = DesktopState::from_config(
+            &DesktopConfig::default(),
+            ConnectionStatus::Connecting,
+            Some("Shortcut unavailable"),
+        );
         assert_eq!(
             serde_json::to_value(state).unwrap()["shortcutError"],
             "Shortcut unavailable"
