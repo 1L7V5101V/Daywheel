@@ -18,6 +18,7 @@ from app.api.v1.journal import router as journal_router
 from app.api.v1.data import router as data_router
 from app.api.v1.calendar import router as calendar_router
 from app.api.v1.google_calendar import router as google_calendar_router
+from app.api.v1.sync import router as sync_router
 from app.services.google_calendar_service import GoogleCalendarClient
 from app.services.seed_service import seed
 from app.services.auth_service import hasher, now_seconds
@@ -70,6 +71,7 @@ def create_app(settings: Settings | None = None):
     app.include_router(data_router, prefix="/api/v1")
     app.include_router(calendar_router, prefix="/api/v1")
     app.include_router(google_calendar_router, prefix="/api/v1")
+    app.include_router(sync_router, prefix="/api/v1")
     # Short authentication paths also support the standalone initialization page.
     app.include_router(auth_router, include_in_schema=False)
     @app.get("/api/v1/health")

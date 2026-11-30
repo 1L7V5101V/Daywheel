@@ -11,9 +11,9 @@ def fail(code, message, status=409, **extra):
     raise HTTPException(status, dict(code=code, message=message, **extra))
 
 class TimewheelService:
-    def __init__(self, db, user_id):
+    def __init__(self, db, user_id, now: int | None = None):
         self.db, self.user_id = db, user_id
-        self.now = now_seconds()
+        self.now = now_seconds() if now is None else now
 
     def rows(self, model):
         self.db.flush()
@@ -169,16 +169,49 @@ class TimewheelService:
     def backfill(self, end_at, **values):
         return self.insert_record(self.started(), end_at, **values)
 
+    def replay_anchor(self, at):
+        """Return a historical anchor, or None when that time is occupied.
+
+        Keep self.now at processing time so merges never backdate updated_at on
+        records created by another device after the offline action.
+        """
+        first = self.settings().first_record_start_at
+        if first is None:
+            fail('FIRST_RECORD_NOT_STARTED', '先单击一个活动开始记录')
+        records = self.records()
+        anchor = max(first, max((r.end_at for r in records if r.start_at < at), default=first))
+        if anchor >= at or any(r.is_placeholder and at < r.end_at for r in records):
+            return None
+        return anchor
+
+    def replay_first_quick(self, at, activity_type_id):
+        self.selection(activity_type_id, False)
+        self.anchor(at)
+        return self.create(ActivityRecord, activity_type_id=activity_type_id, is_unrecorded=0,
+                           start_at=at, end_at=at+60, note='', is_placeholder=1)
+
     def mark_unrecorded(self):
         self.started()
+        return self.fill_unrecorded(self.unrecorded_gaps(self.now))
+
+    def unrecorded_gaps(self, until):
+        """Only inspect the elapsed range up to until, retaining existing records."""
         cursor = self.settings().first_record_start_at
+        if cursor is None:
+            fail('FIRST_RECORD_NOT_STARTED', '先单击一个活动开始记录')
+        until = min(until, self.now)
         gaps = []
         for row in self.records():
+            if row.start_at >= until:
+                break
             if row.start_at > cursor:
-                gaps.append((cursor, min(row.start_at, self.now)))
+                gaps.append((cursor, row.start_at))
             cursor = max(cursor, row.end_at)
-        if cursor < self.now:
-            gaps.append((cursor, self.now))
+        if cursor < until:
+            gaps.append((cursor, until))
+        return gaps
+
+    def fill_unrecorded(self, gaps):
         changes = {}
         for start, end in gaps:
             if start < end:

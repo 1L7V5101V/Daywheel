@@ -12,6 +12,10 @@ from app.models import User
 TABLES = {"calendars", "calendar_events", "calendar_reminders", "google_accounts", "google_sync_states", "users", "user_settings", "sessions", "personal_access_tokens", "push_subscriptions", "reminder_dispatch_logs", "activity_categories", "activity_types", "activity_records", "todo_items", "journal_items", "journal_entries"}
 INDEXES = {"uq_calendars_user_primary_local", "uq_calendars_user_google_ext", "idx_calendars_user", "idx_calendar_events_user_timed", "idx_calendar_events_user_allday", "idx_calendar_events_master", "uq_calendar_events_master_occ", "uq_calendar_events_external", "idx_calendar_reminders_due", "idx_calendar_reminders_event", "idx_google_sync_user", "idx_sessions_user", "idx_pat_user", "idx_push_user", "idx_categories_user", "idx_types_user_display", "idx_types_category", "idx_records_active_range", "idx_records_active_end", "uq_todo_active_incomplete_title", "idx_todo_incomplete_order", "idx_todo_completed_order", "uq_journal_active_name", "idx_journal_items_order", "idx_journal_entries_date", "idx_journal_entries_item_date"}
 
+TABLES.add('offline_intent_logs')
+INDEXES.update({'uq_offline_intent_user_intent', 'idx_offline_intent_user_processed'})
+
+
 def test_migration_metadata_and_pragmas(config):
     engine=make_engine(config.db_path)
     try:

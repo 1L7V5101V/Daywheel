@@ -14,7 +14,7 @@ def migrated(tmp_path, monkeypatch):
     command.upgrade(config, "head")
     with closing(sqlite3.connect(path)) as connection:
         connection.execute("PRAGMA foreign_keys=ON")
-        assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == ("0002",)
+        assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == ("0003",)
         connection.execute("INSERT INTO users (id, username, password_hash, created_at, updated_at) VALUES ('u', 'admin', 'hash', 1, 1)")
         yield connection
 
