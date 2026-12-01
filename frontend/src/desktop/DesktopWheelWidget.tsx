@@ -51,8 +51,8 @@ export default function DesktopWheelWidget({ snapshot, categories, occurrences, 
    <small>拖动圆盘选择结束时间</small><div><button type="submit" disabled={busy || backfill.end <= start}>确认补录</button><button type="button" onClick={() => setBackfill(null)}>取消</button></div>
   </form> : <>
    <div className="desktop-quick-grid" aria-label="快捷活动">
-    {activeTypes.map(type => { const color = categories.categories.find(category => category.id === type.category_id)?.color ?? '#B6B7BA'; return <QuickActivity key={type.id} name={type.name} color={color} disabled={busy} onQuick={() => void onIntent('timewheel.quick', { activity_type_id: type.id })} onLong={() => long({ activity_type_id: type.id, is_unrecorded: false }, color)}/>; })}
-    <QuickActivity name="未记录" color="#B6B7BA" disabled={busy} onQuick={() => { if (!snapshot.first_record_start_at) notice('先单击一个活动开始记录'); else void onIntent('timewheel.mark_unrecorded', {}); }} onLong={() => long({ activity_type_id: null, is_unrecorded: true }, '#B6B7BA')}/>
+    {activeTypes.map(type => { const color = categories.categories.find(category => category.id === type.category_id)?.color ?? '#A79B8E'; return <QuickActivity key={type.id} name={type.name} color={color} disabled={busy} onQuick={() => void onIntent('timewheel.quick', { activity_type_id: type.id })} onLong={() => long({ activity_type_id: type.id, is_unrecorded: false }, color)}/>; })}
+    <QuickActivity name="未记录" color="#DADCE0" disabled={busy} onQuick={() => { if (!snapshot.first_record_start_at) notice('先单击一个活动开始记录'); else void onIntent('timewheel.mark_unrecorded', {}); }} onLong={() => long({ activity_type_id: null, is_unrecorded: true }, '#DADCE0')}/>
    </div>
    <p className="desktop-hint">单击记录 · 长按 / Shift+Enter 补录</p>
   </>}

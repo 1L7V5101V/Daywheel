@@ -3,6 +3,7 @@ import type { TodoResponse } from '../../api/todos';
 import { todosApi } from '../../api/todos';
 import { activeUndo, formatTodoDate, hasDuplicate, latestUndo, matchesTodo, normalizeTitle, pushUndo, sortTodos, todoFailure, type UndoEntry } from '../../lib/todo';
 import { LoadError } from '../../components/shared/Feedback';
+import { Plus, X, Check, ListTodo } from 'lucide-react';
 
 export default function TodoPage() {
  const [todos, setTodos] = useState<TodoResponse[]>([]);
@@ -93,11 +94,11 @@ export default function TodoPage() {
  }
  const undo = latestUndo(stack, now);
  const visible = sortTodos(todos).filter(todo => !searching || matchesTodo(todo, query));
- return <section className="module-page todo-page"><h1>待办</h1><p className="page-description">我还有什么事情要做</p>
+ return <section className="module-page todo-page"><h1>待办</h1>
   <form className="todo-search" onSubmit={event => { event.preventDefault(); void act('create'); }}>
    <label className="sr-only" htmlFor="todo-search">搜索或新增待办</label>
    <input id="todo-search" value={query} maxLength={200} placeholder="搜索或新增待办" onChange={event => setQuery(event.target.value)} autoComplete="off" />
-   <button type={duplicate ? 'button' : 'submit'} disabled={busy || !ready || !searching} aria-label={duplicate ? '清空搜索' : '新增待办'} onClick={duplicate ? () => setQuery('') : undefined}>{duplicate ? '×' : '＋'}</button>
+   <button type={duplicate ? 'button' : 'submit'} disabled={busy || !ready || !searching} aria-label={duplicate ? '清空搜索' : '新增待办'} onClick={duplicate ? () => setQuery('') : undefined}>{duplicate ? <X size={20}/> : <Plus size={20}/>}</button>
   </form>
   {!ready && !error && <p role="status" className="muted">正在加载待办…</p>}
   {error && <LoadError error={error} retry={() => void load(!ready)} />}
@@ -112,7 +113,7 @@ export default function TodoPage() {
     </div>}
    </li>)}
   </ul>
-  {ready && !visible.length && <p className="todo-empty muted">{searching ? '没有匹配的待办' : '暂无待办'}</p>}
+  {ready && !visible.length && <div className="todo-empty muted"><ListTodo size={32} aria-hidden="true"/><p>{searching ? '没有匹配的待办' : '暂无待办'}</p></div>}
   {!searching && more && <div ref={sentinel} className="todo-more"><button disabled={busy} onClick={() => void load()}>{busy ? '正在加载…' : '加载更多'}</button></div>}
   <div className="todo-feedback" aria-live="polite" aria-atomic="true">{notice && <p className="feedback" role="status">{notice}</p>}</div>
   {undo && <div className="todo-undo" role="status"><span>已删除 ·</span><button disabled={busy} onClick={() => void act('restore', undo.todo)}>撤销<span className="sr-only"> {undo.todo.title}</span></button><span className="muted font-mono-time" aria-hidden="true">{Math.ceil((undo.expiresAt - now) / 1000)}s</span></div>}
@@ -130,6 +131,6 @@ function TodoRow({ todo, busy, toggle, openMenu }: { todo: TodoResponse; busy: b
   onKeyDown={event => { if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) { event.preventDefault(); cancel(); openMenu(); } else if (event.key === 'Enter' || event.key === ' ') suppressed.current = false; }}
   onPointerDown={event => { cancel(); suppressed.current = false; if (event.button !== 0) return; start.current = { x: event.clientX, y: event.clientY }; timer.current = setTimeout(() => { suppressed.current = true; openMenu(); }, 450); }}
   onPointerMove={event => { if (Math.hypot(event.clientX - start.current.x, event.clientY - start.current.y) > 10) { cancel(); suppressed.current = true; } }} onPointerUp={cancel} onPointerCancel={() => { cancel(); suppressed.current = true; }} onPointerLeave={cancel}>
-  <span className="todo-title" title={todo.title}>{todo.title}</span><time className="font-mono-time" dateTime={todo.created_at}>{formatTodoDate(todo.created_at)}</time>
+  <span className="todo-check" aria-hidden="true">{todo.completed_at && <Check size={14}/>}</span><span className="todo-title" title={todo.title}>{todo.title}</span><time className="font-mono-time" dateTime={todo.created_at}>{formatTodoDate(todo.created_at)}</time>
  </button>;
 }

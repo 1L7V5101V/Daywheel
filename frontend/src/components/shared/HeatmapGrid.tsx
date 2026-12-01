@@ -1,3 +1,4 @@
+import YearNavigation from './YearNavigation';
 import type { ReactNode } from 'react';
 import { localDate } from '../../lib/timewheel';
 import { heatColor, heatLevel, weekGrid } from '../../lib/calendar';
@@ -19,8 +20,8 @@ export default function HeatmapGrid({ from, to, rows, today = localDate(), forma
   previousMonth = month; return label;
  });
  return <div className="heatmap">
-  {year !== undefined && onYearChange && <div className="actions"><button aria-label="上一年" onClick={() => onYearChange(year - 1)}>上一年</button><span className="font-mono-time">{year}</span><button aria-label="下一年" onClick={() => onYearChange(year + 1)}>下一年</button></div>}
-  <div className="heatmap-scroll" tabIndex={0} role="region" aria-label="按周一排列的日期热力图">
+  {year !== undefined && onYearChange && <YearNavigation year={year} current={Number(today.slice(0, 4))} onChange={onYearChange}/>}
+  <div className="scroll-frame"><div className="heatmap-scroll" tabIndex={0} role="region" aria-label="按周一排列的日期热力图">
    <div className="heatmap-months" style={{ gridTemplateColumns: `repeat(${weeks.length}, 14px)` }}>{labels.map((label, i) => <span key={i}>{label}</span>)}</div>
    {rows.map(row => {
     const values = new Map(row.days.filter(day => day.date >= from && day.date <= to).map(day => [day.date, day.value]));
@@ -32,6 +33,6 @@ export default function HeatmapGrid({ from, to, rows, today = localDate(), forma
      <div className="heatmap-legend">{typeof legend === 'function' ? legend(row, maxValue) : legend ?? <><span>0</span>{[0, 1, 2, 3, 4].map(level => <i key={level} style={{ background: heatColor(level, row.color) }}/>)}<span>{maxValue}</span></>}</div>
     </div>;
    })}
-  </div>
+  </div></div>
  </div>;
 }

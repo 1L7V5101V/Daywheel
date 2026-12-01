@@ -29,6 +29,7 @@ export default function TimeGridView({ days, occurrences, disabled, canCreate, o
  const [preview, setPreview] = useState<{ key: string; patch: RangePatch } | null>(null);
  const [touchDragging, setTouchDragging] = useState(false);
  const today = localDate(now), todayVisible = days.includes(today);
+ const timezoneLabel = new Intl.DateTimeFormat('en', { timeZoneName: 'shortOffset' }).formatToParts(now).find(part => part.type === 'timeZoneName')?.value;
  useEffect(() => { const timer = window.setInterval(() => setNow(new Date()), 30000); return () => window.clearInterval(timer); }, []);
  useEffect(() => () => { if (gesture.current?.timer !== undefined) clearTimeout(gesture.current.timer); }, []);
  useEffect(() => {
@@ -131,7 +132,7 @@ export default function TimeGridView({ days, occurrences, disabled, canCreate, o
    onPointerMove={move} onPointerUp={event => finish(event)} onPointerCancel={event => finish(event, true)}
    onLostPointerCapture={event => { if (gesture.current) finish(event, true); }}
    onKeyDown={event => { if (event.key === 'Escape') { clearGesture(); setSelection(null); setPreview(null); } }}>
-   <div className="calendar-time-head"><div className="calendar-hour-corner"/>{days.map(day => <div key={day} className={`calendar-column-heading${day === today ? ' is-today' : ''}`}>
+   <div className="calendar-time-head"><div className="calendar-hour-corner" title={Intl.DateTimeFormat().resolvedOptions().timeZone}>{timezoneLabel}</div>{days.map(day => <div key={day} className={`calendar-column-heading${day === today ? ' is-today' : ''}`}>
     <span>周{'日一二三四五六'[new Date(day + 'T12:00:00Z').getUTCDay()]}</span><time dateTime={day} className="calendar-date-number" aria-current={day === today ? 'date' : undefined}>{Number(day.slice(8))}</time><small>{day.slice(5, 7)} 月</small>
    </div>)}</div>
    <div className="calendar-all-day"><span className="calendar-hour-corner">全天</span>{days.map(day => <div className={`calendar-all-day-cell${day === today ? ' is-today' : ''}`} key={day}>

@@ -5,8 +5,8 @@ export default function TimeWheelViews() {
 }
 
 export function TimeWheelHeader({ description, controls }: { description: string; controls?: ReactNode }) {
-    return <header className="timewheel-heading">
-        <div><h1>时间轮</h1><TimeWheelViews/><p className="page-description">{description}</p></div>
+    return <header className="timewheel-heading" aria-label={description}>
+        <div className="timewheel-title-group"><h1>时间轮</h1><TimeWheelViews/></div>
         {controls && <div className="timewheel-header-controls">{controls}</div>}
     </header>;
 }

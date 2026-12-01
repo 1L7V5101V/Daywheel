@@ -150,8 +150,20 @@ const hooksUrl = moduleUrl(`
 export function useRef(initial) { const h=globalThis.wheelHooks,i=h.index++; return h.values[i] ??= {current:initial}; }
 export function useState(initial) { const h=globalThis.wheelHooks,i=h.index++; if(!(i in h.values))h.values[i]=initial; return [h.values[i],value=>{h.values[i]=typeof value==='function'?value(h.values[i]):value;}]; }
 export function useEffect() {}
+export function useLayoutEffect() {}
 `);
 const geometryUrl=moduleUrl((await read('../src/components/shared/timewheelGeometry.ts')).replace("'../../lib/timewheel'",JSON.stringify(timeUrl)));
+const { wheelLabelPosition } = await import(geometryUrl);
+check('Text rectangles balance angular-edge clearance and stay inside the wheel', () => {
+ for (const [a,b,width,height] of [[0,Math.PI/2,64,18],[Math.PI/6,Math.PI*2/3,48,18],[Math.PI*5/6,Math.PI*7/6,32,18],[Math.PI/2,Math.PI*3/2,60,18]]) {
+  const p=wheelLabelPosition(a,b,width,height), x=p.x-210, y=p.y-210;
+  const first=Math.cos(a)*x+Math.sin(a)*y-(Math.abs(Math.cos(a))*width+Math.abs(Math.sin(a))*height)/2;
+  const second=-Math.cos(b)*x-Math.sin(b)*y-(Math.abs(Math.cos(b))*width+Math.abs(Math.sin(b))*height)/2;
+  assert.ok(Math.abs(first-second)<.00001);
+  for (const dx of [-width/2,width/2]) for (const dy of [-height/2,height/2]) assert.ok(Math.hypot(x+dx,y+dy)<=136.00001);
+ }
+ assert.deepEqual(wheelLabelPosition(0,Math.PI*2,64,18),{x:210,y:210});
+});
 const {default:Wheel}=await import(moduleUrl((await read('../src/components/shared/TimeWheelSvg.tsx')).replace("'react'",JSON.stringify(hooksUrl)).replace("'../../lib/timewheel'",JSON.stringify(timeUrl)).replace("'./timewheelGeometry'",JSON.stringify(geometryUrl)).replace("'../../lib/calendarGrid'",JSON.stringify(gridUrl)).replace("'./timewheelOuterRing'",JSON.stringify(outerUrl))));
 function wheelHarness() {
  globalThis.wheelHooks={index:0,values:[]};

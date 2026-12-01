@@ -1,7 +1,8 @@
+import DateInput from '../../components/shared/DateInput';
 import { useEffect, useRef, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import { GripVertical } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Equal, Pencil, Archive, ArchiveRestore, ArrowUp, ArrowDown, Trash2 } from 'lucide-react';
 import { journalApi, type JournalItem, type JournalEntries } from '../../api/journal';
 import { queryClient } from '../../api/client';
 import { LoadError } from '../../components/shared/Feedback';
@@ -10,6 +11,7 @@ import { localDate } from '../../lib/timewheel';
 import { applyJournalEntry, canRecord, journalWeek } from '../../lib/journal';
 import JournalHeader from './JournalHeader';
 import JournalItemEditor from './JournalItemEditor';
+import JournalItemMenu from './JournalItemMenu';
 export default function JournalPage() {
  const [search, setSearch] = useSearchParams();
  const [initialToday, setInitialToday] = useState<string>();
@@ -43,26 +45,34 @@ export default function JournalPage() {
   void save(() => journalApi.order(ids));
  }
  return <section className="module-page journal-page" aria-busy={busy || entries.isFetching}><JournalHeader/>
-  <div className="journal-toolbar"><div className="actions"><button onClick={() => setSearch({ date: shiftDate(date, -7) })} aria-label="上一周">上一周</button><button disabled={!today} onClick={() => today && setSearch({ date: today })}>今天</button><button onClick={() => setSearch({ date: shiftDate(date, 7) })} aria-label="下一周">下一周</button></div><label>跳转日期<input type="date" value={date} max={today} onChange={e => e.target.value && setSearch({ date: e.target.value })}/></label></div>
+  <div className="journal-toolbar journal-date-toolbar"><div className="date-navigation"><button disabled={!today} onClick={() => today && setSearch({ date: today })}>今天</button><button className="date-step" title="上一周" onClick={() => setSearch({ date: shiftDate(date, -7) })} aria-label="上一周"><ChevronLeft size={20}/></button><button className="date-step" title="下一周" onClick={() => setSearch({ date: shiftDate(date, 7) })} aria-label="下一周"><ChevronRight size={20}/></button></div><label><span className="sr-only">跳转日期</span><DateInput type="date" value={date} max={today} onChange={e => e.target.value && setSearch({ date: e.target.value })}/></label></div>
   <nav className="journal-week" aria-label="周历">{week.map((day, i) => <button key={day} disabled={!canRecord(day, today)} aria-current={day === date ? 'date' : undefined} onClick={() => setSearch({ date: day })}><span>周{'一二三四五六日'[i]}</span><strong className="font-mono-time">{Number(day.slice(8))}</strong><i className={entries.data?.recorded_dates.includes(day) ? 'recorded' : ''}/></button>)}</nav>
-  <div className="journal-toolbar"><p className="font-mono-time">{date}</p><button aria-pressed={manage} onClick={() => { setManage(!manage); setArchived(false); }}>{manage ? '完成管理' : '管理'}</button></div>
+  <div className="journal-toolbar journal-manage-toolbar">{manage && <button className="journal-archive-toggle" aria-pressed={archived} onClick={() => setArchived(!archived)}>{archived ? '查看活跃项目' : '查看已归档'}</button>}<button aria-pressed={manage} onClick={() => { setManage(!manage); setArchived(false); }}>{manage ? '完成管理' : '管理'}</button></div>
   {entries.data && date > entries.data.server_today && <p className="muted">未来日期仅供查看，不能打卡或清空。</p>}
   {message && <p className="feedback error" role="alert">{message}</p>}
   {items.error && <LoadError error={items.error} retry={() => void items.refetch()}/>}{entries.error && <LoadError error={entries.error} retry={() => void entries.refetch()}/>}
   {((items.isPending && !items.data) || (entries.isPending && !entries.data)) && <p role="status">正在读取身体日志…</p>}
-  {manage && <button aria-pressed={archived} onClick={() => setArchived(!archived)}>{archived ? '查看活跃项目' : '查看已归档'}</button>}
-  <div className="journal-list">{visible.map(item => {
+  <div className={'journal-list' + (manage ? ' is-managing' : '')}>{visible.map(item => {
    const count = entries.data?.entries.find(entry => entry.item_id === item.id && entry.entry_date === date)?.count ?? 0;
    return <div className={'journal-item' + (dragging === item.id ? ' dragging' : '')} key={item.id} data-journal-id={item.id}>
-    {!archived && <button className="journal-grip" aria-label={'拖动排序 ' + item.name} disabled={busy} onClick={e => e.stopPropagation()} onPointerDown={e => { if (busy) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); drag.current = { id: item.id, x: e.clientX, y: e.clientY }; }} onPointerMove={e => { if (drag.current && Math.hypot(e.clientX - drag.current.x, e.clientY - drag.current.y) > 6) setDragging(item.id); }} onPointerCancel={() => { drag.current = undefined; setDragging(undefined); }} onPointerUp={e => {
+    {manage && !archived && <button className="journal-grip" aria-label={'拖动排序 ' + item.name} disabled={busy} title="拖动排序，或按 Alt + 方向键移动" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" onKeyDown={event => { if (!event.altKey || !['ArrowUp', 'ArrowDown'].includes(event.key)) return; event.preventDefault(); const target = active[active.indexOf(item) + (event.key === 'ArrowUp' ? -1 : 1)]; if (target) reorder(item.id, target.id); }} onClick={e => e.stopPropagation()} onPointerDown={e => { if (busy) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); drag.current = { id: item.id, x: e.clientX, y: e.clientY }; }} onPointerMove={e => { if (drag.current && Math.hypot(e.clientX - drag.current.x, e.clientY - drag.current.y) > 6) setDragging(item.id); }} onPointerCancel={() => { drag.current = undefined; setDragging(undefined); }} onPointerUp={e => {
      const start = drag.current; drag.current = undefined; setDragging(undefined);
      if (!start || Math.hypot(e.clientX - start.x, e.clientY - start.y) <= 6) return;
      const target = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-journal-id]')?.dataset.journalId;
      if (target) reorder(start.id, target);
-    }}><GripVertical size={18}/></button>}
-    <button className="journal-card-body" disabled={busy || !writable || archived || count >= 99 || manage} aria-label={`${item.name}，${count} 次，点击加一次`} onClick={() => void save(async () => { const result = await journalApi.increment(item.id, date); queryClient.setQueryData<JournalEntries>(['journal', 'entries', week[0]], previous => previous ? applyJournalEntry(previous, result) : previous); })}><span className="journal-emoji">{item.icon}</span><span>{item.name}</span></button>
-    <button className={'journal-count font-mono-time' + (count ? ' filled' : '')} style={count ? { background: 'var(--text)' } : undefined} aria-label={`清空 ${item.name}，当前 ${count} 次`} disabled={busy || !writable || archived || manage || count === 0} onClick={e => { e.stopPropagation(); void save(async () => { const result = await journalApi.clear(item.id, date); queryClient.setQueryData<JournalEntries>(['journal', 'entries', week[0]], previous => previous ? applyJournalEntry(previous, result) : previous); }); }}>{count || ''}</button>
-    {manage && <div className="journal-item-actions"><button disabled={busy} onClick={() => setEditor({ item })}>编辑</button><button disabled={busy} onClick={() => void save(() => archived ? journalApi.restore(item.id) : journalApi.archive(item.id))}>{archived ? '恢复' : '归档'}</button>{!item.has_entries && <button disabled={busy} className="danger" onClick={() => void save(() => journalApi.delete(item.id))}>删除</button>}{!archived && <><button aria-label={'上移 ' + item.name} disabled={busy || active[0]?.id === item.id} onClick={() => reorder(item.id, active[active.indexOf(item) - 1].id)}>上移</button><button aria-label={'下移 ' + item.name} disabled={busy || active.at(-1)?.id === item.id} onClick={() => reorder(item.id, active[active.indexOf(item) + 1].id)}>下移</button></>}</div>}
+    }}><Equal size={16} strokeWidth={1.5}/></button>}
+    {manage ? <button className="journal-card-body journal-edit-row" disabled={busy} aria-label={'编辑 ' + item.name} onClick={() => setEditor({ item })}><span className="journal-emoji">{item.icon}</span><span>{item.name}</span></button> : <><button className="journal-card-body" disabled={busy || !writable || archived || count >= 99 || manage} aria-label={`${item.name}，${count} 次，点击加一次`} onClick={() => void save(async () => { const result = await journalApi.increment(item.id, date); queryClient.setQueryData<JournalEntries>(['journal', 'entries', week[0]], previous => previous ? applyJournalEntry(previous, result) : previous); })}><span className="journal-emoji">{item.icon}</span><span>{item.name}</span></button>
+    <button className={'journal-count font-mono-time' + (count ? ' filled' : '')} aria-label={`清空 ${item.name}，当前 ${count} 次`} disabled={busy || !writable || archived || manage || count === 0} onClick={e => { e.stopPropagation(); void save(async () => { const result = await journalApi.clear(item.id, date); queryClient.setQueryData<JournalEntries>(['journal', 'entries', week[0]], previous => previous ? applyJournalEntry(previous, result) : previous); }); }}>{count || ''}</button></>}
+    {manage && <JournalItemMenu name={item.name} disabled={busy} actions={[
+     { label: '编辑', icon: <Pencil size={17}/>, run: () => setEditor({ item }) },
+     ...(!archived ? [
+      { label: '上移', icon: <ArrowUp size={17}/>, disabled: active[0]?.id === item.id, run: () => reorder(item.id, active[active.indexOf(item) - 1].id) },
+      { label: '下移', icon: <ArrowDown size={17}/>, disabled: active.at(-1)?.id === item.id, run: () => reorder(item.id, active[active.indexOf(item) + 1].id) },
+     ] : []),
+     { label: archived ? '恢复' : '归档', icon: archived ? <ArchiveRestore size={17}/> : <Archive size={17}/>, run: () => void save(() => archived ? journalApi.restore(item.id) : journalApi.archive(item.id)) },
+     ...(!item.has_entries ? [{ label: '删除', icon: <Trash2 size={17}/>, danger: true, run: () => void save(() => journalApi.delete(item.id)) }] : []),
+    ]}/>}
+
    </div>;
   })}</div>
   {!items.isPending && !items.error && !visible.length && <p className="muted">{archived ? '没有已归档的日志项。' : '还没有日志项，新增一项开始记录。'}</p>}

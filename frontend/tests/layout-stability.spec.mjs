@@ -512,7 +512,7 @@ for (const viewport of [
         document.querySelector(".journal-page").getAttribute("aria-busy") ===
         "false",
     );
-    assert.match(await page.locator(".journal-toolbar").innerText(), /2026-09/);
+    assert.equal(await page.getByLabel("统计月份", { exact: true }).inputValue(), "2026-09");
     await page.getByRole("button", { name: "运动", exact: true }).click();
     await sleep(100);
     assert.ok(await retained(".journal-month"));

@@ -1,7 +1,7 @@
-import { useRef, useState, useEffect } from 'react';
+import { useRef, useState, useEffect, useLayoutEffect } from 'react';
 import type { ActivityRecord, Categories, Boundary } from '../../api/timewheel';
 import { clock, dayRange, duration, localDate, toWholeSecondIso } from '../../lib/timewheel';
-import { splitDay, type WheelSegment } from './timewheelGeometry';
+import { splitDay, wheelLabelPosition, type WheelSegment } from './timewheelGeometry';
 import type { CalendarOccurrence } from '../../api/calendar';
 import { snapMinutes } from '../../lib/calendarGrid';
 import { layoutOuterRingTracks, ringArcPath, type OuterRingArc } from './timewheelOuterRing';
@@ -32,8 +32,23 @@ interface Props {
 const point = (angle: number, r = 136) => ({ x: 210 + Math.sin(angle) * r, y: 210 - Math.cos(angle) * r });
 function wedge(a: number, b: number) { const p = point(a), q = point(b); if (b - a >= Math.PI * 2 - .00001)
     return 'M210 74 A136 136 0 1 1 210 346 A136 136 0 1 1 210 74Z'; return `M210 210 L${p.x} ${p.y} A136 136 0 ${b - a > Math.PI ? 1 : 0} 1 ${q.x} ${q.y}Z`; }
+function wheelTextColor(color: string) { return `color-mix(in srgb, ${color} 35%, #fff)`; }
 export default function TimeWheelSvg({ day, now, records, categories, anchor, disabled, backfill, onBackfillEnd, onSelect, onBoundary, plannedOccurrences, onSelectPlanned, onCreatePlanned }: Props) {
     const svg = useRef<SVGSVGElement>(null);
+    const [labelMetrics, setLabelMetrics] = useState<Record<string, { width: number; height: number; dx: number; dy: number }>>({});
+    useLayoutEffect(() => {
+        if (!svg.current) return;
+        let changed = false;
+        const next = { ...labelMetrics };
+        svg.current.querySelectorAll<SVGTextElement>('.wheel-label').forEach(element => {
+            const name = element.textContent ?? '', box = element.getBBox();
+            if (!box.width || !box.height) return;
+            const measured = { width: box.width, height: box.height, dx: box.x + box.width / 2 - Number(element.getAttribute('x')), dy: box.y + box.height / 2 - Number(element.getAttribute('y')) };
+            const previous = next[name];
+            if (!previous || Object.keys(measured).some(key => Math.abs(measured[key as keyof typeof measured] - previous[key as keyof typeof measured]) > .05)) { next[name] = measured; changed = true; }
+        });
+        if (changed) setLabelMetrics(next);
+    });
     const [drag, setDrag] = useState<{
         left?: ActivityRecord;
         right?: ActivityRecord;
@@ -59,7 +74,7 @@ export default function TimeWheelSvg({ day, now, records, categories, anchor, di
         const t = c.types.find(t => t.id === r.activity_type_id);
         if (t)
             return { name: t.name, color: c.color };
-    } return { name: '已归档活动', color: '#B6B7BA' }; };
+    } return { name: '已归档活动', color: '#A79B8E' }; };
     function value(e: React.PointerEvent<SVGSVGElement>) { const rect = svg.current!.getBoundingClientRect(); let a = Math.atan2((e.clientX - rect.left) / rect.width * 420 - 210, 210 - (e.clientY - rect.top) / rect.height * 420); if (a < 0)
         a += 2 * Math.PI; const sec = Math.round(a / (Math.PI * 2) * 1440) * 60; const d = new Date(start); d.setSeconds(sec); const reference = dragRef.current?.value ?? (backfill ? Math.max(start, Math.min(end, backfill.end)) : +d); const candidate = +d; const nearest = [candidate, candidate + (end - start), candidate - (end - start)].sort((a, b) => Math.abs(a - reference) - Math.abs(b - reference))[0]; return Math.min(now, Math.max(start, Math.min(end, nearest))); }
     const boundaries = records.filter(r => !r.deleted_at).flatMap(r => ['start', 'end'].flatMap(side => { const ms = Date.parse(side === 'start' ? r.start_at : r.end_at); if (ms <= start || ms >= end || ms > now)
@@ -98,16 +113,23 @@ export default function TimeWheelSvg({ day, now, records, categories, anchor, di
   }}><title>点击外圈空白处添加日程</title></path>
   {tracks.map(arc => <path key={arc.key} className="planned-ring-arc" d={ringArcPath(210, 210, arc.rInner, arc.rOuter, arc.startMin / 1440 * Math.PI * 2, arc.endMin / 1440 * Math.PI * 2)} fill={arc.occurrence.color} stroke={arc.occurrence.color} strokeWidth=".6" fillRule="evenodd" role="button" tabIndex={disabled || backfill || !onSelectPlanned ? -1 : 0} aria-label={plannedLabel(arc)} onMouseEnter={() => { setTip(null); setPlannedTip(arc); }} onMouseLeave={() => setPlannedTip(null)} onFocus={() => setPlannedTip(arc)} onBlur={() => setPlannedTip(null)} onClick={e => { e.stopPropagation(); if (!disabled && !backfill && !suppress.current) onSelectPlanned?.(arc.occurrence); }} onKeyDown={e => { if ((e.key === 'Enter' || e.key === ' ') && !disabled && !backfill) { e.preventDefault(); onSelectPlanned?.(arc.occurrence); } }}><title>{plannedLabel(arc)}</title></path>)}
  </g>
- {segments.map((s, i) => { const info = s.record && !s.record.is_unrecorded ? lookup(s.record) : null; const a = at(s.start), b = at(s.end); const p = point((a + b) / 2, 88); return <g key={s.record?.id ?? 'gap' + i}><path d={wedge(a, b)} fill={info?.color ?? '#B6B7BA'} stroke="var(--bg)" strokeWidth="1" tabIndex={disabled ? -1 : 0} role="button" aria-label={info ? `${info.name} ${clock(s.start)} 至 ${clock(s.end)}` : s.record ? '编辑未记录' : '新增空缺记录'} onMouseEnter={() => { setPlannedTip(null); setTip(info ? s : null); }} onMouseLeave={() => setTip(null)} onClick={() => { if (suppress.current) {
+ {segments.map((s, i) => { const info = s.record && !s.record.is_unrecorded ? lookup(s.record) : null; const a = at(s.start), b = at(s.end); const metrics = info ? labelMetrics[info.name] : undefined; const p = wheelLabelPosition(a, b, metrics?.width ?? (info?.name.length ?? 0) * 16, metrics?.height ?? 16); return <g key={s.record?.id ?? 'gap' + i}><path d={wedge(a, b)} fill={info?.color ?? '#DADCE0'} stroke="var(--bg)" strokeWidth="1" tabIndex={disabled ? -1 : 0} role="button" aria-label={info ? `${info.name} ${clock(s.start)} 至 ${clock(s.end)}` : s.record ? '编辑未记录' : '新增空缺记录'} onMouseEnter={() => { setPlannedTip(null); setTip(info ? s : null); }} onMouseLeave={() => setTip(null)} onClick={() => { if (suppress.current) {
         suppress.current = false;
         return;
     } if (!disabled && !backfill)
         onSelect(s); }} onKeyDown={e => { if (e.key === 'Enter' && !disabled && !backfill)
-        onSelect(s); }}>{info && <title>{`${info.name} ${clock(s.record!.start_at)}–${clock(s.record!.end_at)} ${duration(Date.parse(s.record!.end_at) - Date.parse(s.record!.start_at))}`}</title>}</path>{info && b - a > .24 && <text x={p.x} y={p.y} textAnchor="middle" className="wheel-label" pointerEvents="none">{info.name}</text>}</g>; })}
+        onSelect(s); }}>{info && <title>{`${info.name} ${clock(s.record!.start_at)}–${clock(s.record!.end_at)} ${duration(Date.parse(s.record!.end_at) - Date.parse(s.record!.start_at))}`}</title>}</path>{info && b - a > .24 && <text x={p.x - (metrics?.dx ?? 0)} y={p.y - (metrics?.dy ?? 0)} textAnchor="middle" dominantBaseline="central" className="wheel-label" style={{ fill: wheelTextColor(info.color) }} pointerEvents="none">{info.name}</text>}</g>; })}
+ <g className="wheel-dividers" pointerEvents="none">{segments.map((segment, index) => {
+  const next = segments[index + 1] ?? segments[0];
+  if (segments.length < 2 || !(segment.end === next.start || (segment.end === end && next.start === start))) return null;
+  const color = segment.record && !segment.record.is_unrecorded ? lookup(segment.record).color : '#DADCE0';
+  const edge = point(at(segment.end), 135);
+  return <line key={segment.end} className="wheel-separator" x1="210" y1="210" x2={edge.x} y2={edge.y} stroke={`color-mix(in srgb, ${color} 35%, #fff)`} strokeWidth="5"/>;
+ })}</g>
  {backfill && Math.min(end, backfill.end) > Math.max(start, backfill.start) && <path d={wedge(at(Math.max(start, backfill.start)), at(Math.min(end, backfill.end)))} fill={backfill.color} opacity=".6" stroke="var(--focus)" strokeWidth="2" pointerEvents="none"/>}
  {Array.from({ length: 24 }, (_, h) => { const a = h / 24 * Math.PI * 2, p = point(a, 197), from = point(a, 178), to = point(a, 183); return <g key={h} pointerEvents="none"><line x1={from.x} y1={from.y} x2={to.x} y2={to.y} stroke="var(--line)"/><text x={p.x} y={p.y + 4} textAnchor="middle" className="wheel-hour">{String(h).padStart(2, '0')}</text></g>; })}
- {!disabled && !backfill && boundaries.map(b => { const p = point(at(b.ms), 132); return <circle key={b.ms} cx={p.x} cy={p.y} r="9" className="boundary-handle" aria-label={`拖动 ${clock(b.ms)} 边界`} onPointerDown={e => { e.preventDefault(); e.stopPropagation(); svg.current!.setPointerCapture(e.pointerId); const d = { ...b, value: b.ms }; dragRef.current = d; setDrag(d); }}/>; })}
+ {!disabled && !backfill && boundaries.map(b => { const p = point(at(b.ms), 132); return <g key={b.ms} className="boundary-handle" transform={`translate(${p.x} ${p.y}) rotate(${at(b.ms) * 180 / Math.PI})`} aria-label={`拖动 ${clock(b.ms)} 边界`} onPointerDown={e => { e.preventDefault(); e.stopPropagation(); svg.current!.setPointerCapture(e.pointerId); const d = { ...b, value: b.ms }; dragRef.current = d; setDrag(d); }}><rect x="-12" y="-14" width="24" height="28" rx="4" fill="transparent" stroke="none" pointerEvents="all"/></g>; })}
  {backfill && backfill.end >= start && backfill.end <= end && (() => { const p = point(at(backfill.end)); return <line x1="210" y1="210" x2={p.x} y2={p.y} stroke="var(--focus)" strokeWidth="4"/>; })()}
- {day === localDate(new Date(now)) && (() => { const p = point(angle(now), 178); return <line x1="210" y1="210" x2={p.x} y2={p.y} stroke="#bb5558" strokeWidth="2" strokeDasharray="5 4" pointerEvents="none"/>; })()}<circle cx="210" cy="210" r="4" fill="var(--text)"/>
+ {day === localDate(new Date(now)) && (() => { const p = point(angle(now), 178); return <line x1="210" y1="210" x2={p.x} y2={p.y} stroke="#bb5558" strokeWidth="2" strokeDasharray="5 4" pointerEvents="none"/>; })()}
  </svg><div className="wheel-detail" aria-live="polite">{drag ? <>{clock(drag.value)} · {drag.left && duration(drag.value - Date.parse(drag.left.start_at))} / {drag.right && duration(Date.parse(drag.right.end_at) - drag.value)}</> : plannedTip ? plannedLabel(plannedTip) : tip?.record ? <>{lookup(tip.record).name} <span className="font-mono-time">{clock(tip.record.start_at)}–{clock(tip.record.end_at)}</span> · {duration(Date.parse(tip.record.end_at) - Date.parse(tip.record.start_at))}</> : null}</div></div>;
 }

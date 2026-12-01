@@ -1,3 +1,7 @@
+import Dialog from '../../components/shared/Dialog';
+import Select from '../../components/shared/Select';
+import ColorPalette from '../../components/shared/ColorPalette';
+import DateInput from '../../components/shared/DateInput';
 import { useEffect, useId, useRef, useState, type ReactNode, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { calendarApi, type CalendarEventCreateInput, type CalendarOccurrence, type CalendarSource, type RecurrenceRule, type ReminderSpec } from '../../api/calendar';
@@ -6,7 +10,6 @@ import { localInput, toWholeSecondIso } from '../../lib/timewheel';
 
 export type EventScope = 'single' | 'this_and_following';
 export type EventPrefill = Pick<CalendarEventCreateInput, 'is_all_day' | 'start_at' | 'end_at' | 'start_date' | 'end_date'>;
-const palette = ['#A3B8D1', '#9CB7A0', '#B9A6CE', '#D8A5AC', '#D9B58B', '#B6B7BA'];
 
 export function CalendarDialog({ title, onClose, busy = false, children }: { title: string; onClose: () => void; busy?: boolean; children: ReactNode }) {
  const ref = useRef<HTMLDialogElement>(null), titleId = useId();
@@ -15,9 +18,9 @@ export function CalendarDialog({ title, onClose, busy = false, children }: { tit
   dialog?.showModal();
   return () => { dialog?.close(); if (previous instanceof HTMLElement && previous.isConnected) previous.focus(); };
  }, []);
- return <dialog className="calendar-dialog" ref={ref} aria-labelledby={titleId} aria-busy={busy} onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
+ return <Dialog onDismiss={onClose} dismissDisabled={busy} className="calendar-dialog" ref={ref} aria-labelledby={titleId} aria-busy={busy} onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
   <h2 id={titleId}>{title}</h2>{children}
- </dialog>;
+ </Dialog>;
 }
 
 export function RecurrenceScopeDialog({ item, action, busy, failure, onChoose, onClose }: {
@@ -103,22 +106,22 @@ export default function EventModal({ item, scope, prefill, sources, busy, failur
   {(validation || failure) && <p role="alert" className="feedback error">{validation || failure}</p>}
   <form onSubmit={submit}><fieldset disabled={locked} className="calendar-fields">
    <label>标题<input name="title" required maxLength={200} defaultValue={item?.title ?? ''} autoFocus/></label>
-   {!item && <label>日历<select name="calendar" required defaultValue={writable.find(source => source.is_primary_local)?.id ?? writable[0]?.id}>{writable.map(source => <option key={source.id} value={source.id}>{source.name}</option>)}</select></label>}
+   {!item && <label>日历<Select name="calendar" required defaultValue={writable.find(source => source.is_primary_local)?.id ?? writable[0]?.id}>{writable.map(source => <option key={source.id} value={source.id}>{source.name}</option>)}</Select></label>}
    <label className="check"><input type="checkbox" checked={allDay} onChange={event => toggleAllDay(event.target.checked)}/>全天</label>
-   <div className="calendar-form-pair"><label>开始<input type={allDay ? 'date' : 'datetime-local'} required value={start} onChange={event => setStart(event.target.value)}/></label>
-    <label>结束{allDay && '（含当天）'}<input type={allDay ? 'date' : 'datetime-local'} required value={end} min={allDay ? start : undefined} onChange={event => setEnd(event.target.value)}/></label></div>
-   <fieldset><legend>颜色</legend><div className="calendar-color-options"><button type="button" aria-pressed={color === null} onClick={() => setColor(null)}>跟随日历</button>{palette.map((value, index) => <button type="button" key={value} className="calendar-color-swatch" style={{ background: value }} aria-label={['雾蓝', '鼠尾草绿', '灰紫', '藕粉', '暖杏', '浅灰'][index]} aria-pressed={color === value} onClick={() => setColor(value)}/>)}</div></fieldset>
-   <label>提醒<select value={reminderMode} onChange={event => { setReminderMode(event.target.value as typeof reminderMode); if (!reminders.length) setReminders(defaultReminders(allDay, tz)); }}>
-    <option value="default">默认（{allDay ? '前一天 18:00' : '提前 30 分钟'}）</option><option value="custom">自定义</option><option value="off">关闭</option></select></label>
+   <div className="calendar-form-pair"><label>开始<DateInput type={allDay ? 'date' : 'datetime-local'} required value={start} onChange={event => setStart(event.target.value)}/></label>
+    <label>结束{allDay && '（含当天）'}<DateInput type={allDay ? 'date' : 'datetime-local'} required value={end} min={allDay ? start : undefined} onChange={event => setEnd(event.target.value)}/></label></div>
+   <fieldset><legend>颜色</legend><div className="calendar-color-options"><button type="button" aria-pressed={color === null} onClick={() => setColor(null)}>跟随日历</button><ColorPalette value={color} onChange={setColor}/></div></fieldset>
+   <label>提醒<Select value={reminderMode} onChange={event => { setReminderMode(event.target.value as typeof reminderMode); if (!reminders.length) setReminders(defaultReminders(allDay, tz)); }}>
+    <option value="default">默认（{allDay ? '前一天 18:00' : '提前 30 分钟'}）</option><option value="custom">自定义</option><option value="off">关闭</option></Select></label>
    {reminderMode === 'custom' && <div className="calendar-reminders">{reminders.map((reminder, index) => <div className="calendar-reminder-row" key={index}>
     {'minutes_before' in reminder ? <label>提前分钟<input type="number" min="0" step="1" required value={reminder.minutes_before} onChange={event => changeReminder(index, { minutes_before: Number(event.target.value) })}/></label> : <>
      <label>提前天数<input type="number" min="0" step="1" required value={reminder.days_before} onChange={event => changeReminder(index, { ...reminder, days_before: Number(event.target.value) })}/></label>
      <label>提醒时间<input type="time" required value={reminder.time_hhmm} onChange={event => changeReminder(index, { ...reminder, time_hhmm: event.target.value })}/></label><span className="muted">{reminder.timezone}</span></>}
     <button type="button" aria-label={`移除第 ${index + 1} 条提醒`} onClick={() => setReminders(current => current.filter((_, i) => i !== index))}>移除</button>
    </div>)}<button type="button" onClick={() => setReminders(current => [...current, ...defaultReminders(allDay, tz)])}>添加提醒</button></div>}
-   {scope !== 'single' && <fieldset className="calendar-fields" onChange={() => setRecurrenceModified(true)}><label>重复<select value={freq} onChange={event => setFreq(event.target.value as typeof freq)}><option value="">不重复</option>{Object.entries({ daily: '每天', weekly: '每周', monthly: '每月', yearly: '每年' }).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-    {freq && <><label>间隔<input type="number" min="1" step="1" required value={interval} onChange={event => setInterval(Number(event.target.value))}/></label><label>结束条件<select value={endType} onChange={event => { setEndType(event.target.value as typeof endType); setRecurrenceEndModified(true); }}><option value="never">永不结束</option><option value="until">截至日期</option><option value="count">重复次数</option></select></label>
-     {endType === 'until' && <label>截至日期<input type="date" min={start.slice(0, 10)} required value={until} onChange={event => { setUntil(event.target.value); setRecurrenceEndModified(true); }}/></label>}{endType === 'count' && <label>次数<input type="number" min="1" step="1" required value={count} onChange={event => { setCount(Number(event.target.value)); setRecurrenceEndModified(true); }}/></label>}
+   {scope !== 'single' && <fieldset className="calendar-fields" onChange={() => setRecurrenceModified(true)}><label>重复<Select value={freq} onChange={event => setFreq(event.target.value as typeof freq)}><option value="">不重复</option>{Object.entries({ daily: '每天', weekly: '每周', monthly: '每月', yearly: '每年' }).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select></label>
+    {freq && <><label>间隔<input type="number" min="1" step="1" required value={interval} onChange={event => setInterval(Number(event.target.value))}/></label><label>结束条件<Select value={endType} onChange={event => { setEndType(event.target.value as typeof endType); setRecurrenceEndModified(true); }}><option value="never">永不结束</option><option value="until">截至日期</option><option value="count">重复次数</option></Select></label>
+     {endType === 'until' && <label>截至日期<DateInput type="date" min={start.slice(0, 10)} required value={until} onChange={event => { setUntil(event.target.value); setRecurrenceEndModified(true); }}/></label>}{endType === 'count' && <label>次数<input type="number" min="1" step="1" required value={count} onChange={event => { setCount(Number(event.target.value)); setRecurrenceEndModified(true); }}/></label>}
      {scope === 'this_and_following' && !recurrenceEndModified && <p className="muted">未修改结束条件时，自动沿用原系列剩余次数或截止日期。</p>}</>}
    </fieldset>}
    <label>地点（选填）<input name="location" defaultValue={item?.location ?? ''}/></label><label>描述（选填）<textarea name="description" rows={3} defaultValue={item?.description ?? ''}/></label>

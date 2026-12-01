@@ -1,5 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import { Bell, ChevronLeft, ChevronRight, GripVertical } from 'lucide-react';
+import Dialog from '../../components/shared/Dialog';
+import DateNavigation from '../../components/shared/DateNavigation';
+import DateInput from '../../components/shared/DateInput';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { Bell, ChevronRight, Equal } from 'lucide-react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { timewheelApi, type ActivityType, type Boundary, type Selection } from '../../api/timewheel';
@@ -17,13 +20,14 @@ import { upcomingAndTodayEvents } from '../../components/shared/timewheelOuterRi
 import { computeRescheduledRange, occurrenceKey } from '../../lib/calendarGrid';
 import { useCalendarEventEditor } from '../calendar/useCalendarEventEditor';
 import PlannedComparisonPanel from './PlannedComparisonPanel';
-function QuickButton({ type, disabled, color, onQuick, onLong, onMove }: {
+function QuickButton({ type, disabled, color, onQuick, onLong, onMove, before, after }: {
     type: ActivityType;
     disabled: boolean;
     color: string;
     onQuick: () => void;
     onLong: () => void;
     onMove: (id: string, target: string) => void;
+    before?: string; after?: string;
 }) {
     const gesture = useRef<{
         x: number;
@@ -36,20 +40,17 @@ function QuickButton({ type, disabled, color, onQuick, onLong, onMove }: {
     useEffect(() => () => { if (gesture.current)
         clearTimeout(gesture.current.timer); }, []);
     return <button disabled={disabled} onClick={e => { if (e.detail === 0 && !gesture.current)
-        onQuick(); }} className={'quick-activity' + (sorting ? ' sorting' : '')} data-activity-id={type.id} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') {
+        onQuick(); }} className={'quick-activity' + (sorting ? ' sorting' : '')} style={{ '--activity-color': color } as CSSProperties} data-activity-id={type.id} aria-keyshortcuts="Enter Shift+Enter Alt+ArrowLeft Alt+ArrowRight" onKeyDown={e => { if (e.altKey && type.id !== 'unrecorded' && ['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown'].includes(e.key)) { e.preventDefault(); const target = ['ArrowLeft', 'ArrowUp'].includes(e.key) ? before : after; if (target) onMove(type.id, target); return; } if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         if (e.shiftKey)
             onLong();
         else
             onQuick();
     } }} onPointerDown={e => { if (e.button !== 0)
-        return; const handle = (e.target as HTMLElement).closest('[data-sort-handle]'); e.currentTarget.setPointerCapture(e.pointerId); const g = { x: e.clientX, y: e.clientY, id: e.pointerId, mode: handle ? 'sort' : 'press' as 'press' | 'long' | 'sort', timer: setTimeout(() => { if (gesture.current?.mode === 'press') {
+        return; const handle = (e.target as Element).closest('[data-sort-handle]'); e.currentTarget.setPointerCapture(e.pointerId); const g = { x: e.clientX, y: e.clientY, id: e.pointerId, mode: handle ? 'sort' : 'press' as 'press' | 'long' | 'sort', timer: setTimeout(() => { if (gesture.current?.mode === 'press') {
             gesture.current.mode = 'long';
             onLong();
-        } }, 450) }; gesture.current = g; if (handle) {
-        clearTimeout(g.timer);
-        setSorting(true);
-    } }} onPointerMove={e => { const g = gesture.current; if (g && g.mode === 'press' && Math.hypot(e.clientX - g.x, e.clientY - g.y) > 8) {
+        } }, 450) }; gesture.current = g; if (handle) { clearTimeout(g.timer); setSorting(true); } }} onPointerMove={e => { const g = gesture.current; if (g && g.mode === 'press' && Math.hypot(e.clientX - g.x, e.clientY - g.y) > 8) {
         clearTimeout(g.timer);
         if (type.id === 'unrecorded') {
             gesture.current = null;
@@ -65,13 +66,13 @@ function QuickButton({ type, disabled, color, onQuick, onLong, onMove }: {
             onMove(type.id, target);
     } }} onPointerCancel={() => { if (gesture.current)
         clearTimeout(gesture.current.timer); gesture.current = null; setSorting(false); }}>
- <i className="activity-dot" style={{ background: color }}/><span>{type.name}</span>{type.id !== 'unrecorded' && <GripVertical size={18} data-sort-handle aria-label="拖动排序"/>}</button>;
+ <span>{type.name}</span>{type.id !== 'unrecorded' && <span className="quick-sort-handle" data-sort-handle title="拖动排序" aria-hidden="true"><Equal size={16} strokeWidth={1.5}/></span>}</button>;
 }
 function SqueezeDialog({ onConfirm, onCancel, label }: {
     onConfirm: () => void;
     onCancel: () => void;
     label: string;
-}) { const ref = useRef<HTMLDialogElement>(null); useEffect(() => { ref.current?.showModal(); }, []); return <dialog ref={ref} onCancel={onCancel} aria-labelledby="squeeze-title"><h2 id="squeeze-title">删除被挤掉的记录？</h2><p>{label}</p><p>确认后将删除该记录并保存边界调整。取消会恢复拖动前的状态。</p><div className="actions"><button className="danger" onClick={onConfirm}>确认删除并保存</button><button onClick={onCancel}>取消调整</button></div></dialog>; }
+}) { const ref = useRef<HTMLDialogElement>(null); useEffect(() => { ref.current?.showModal(); }, []); return <Dialog onDismiss={onCancel} ref={ref} onCancel={onCancel} aria-labelledby="squeeze-title"><h2 id="squeeze-title">删除被挤掉的记录？</h2><p>{label}</p><p>确认后将删除该记录并保存边界调整。取消会恢复拖动前的状态。</p><div className="actions"><button className="danger" onClick={onConfirm}>确认删除并保存</button><button onClick={onCancel}>取消调整</button></div></Dialog>; }
 export default function TimeWheelPage() {
     const [searchParams, setSearchParams] = useSearchParams();
     const day = selectedDate(searchParams.toString(), localDate());
@@ -134,7 +135,7 @@ export default function TimeWheelPage() {
         setBusy(false);
     } }
     const types = categories.data?.display_order.filter(t => !t.archived_at).sort((a, b) => a.display_order - b.display_order) ?? [];
-    const colorFor = (t: ActivityType) => categories.data?.categories.find(c => c.id === t.category_id)?.color ?? '#B6B7BA';
+    const colorFor = (t: ActivityType) => categories.data?.categories.find(c => c.id === t.category_id)?.color ?? '#A79B8E';
     function begin(t?: ActivityType) { const data = records.data; if (!data)
         return; const anchor = data.first_record_start_at; const latest = data.latest_record_end_at; if (!anchor) {
         setFailed(true);
@@ -144,7 +145,7 @@ export default function TimeWheelPage() {
         setFailed(true);
         setMessage(clock(fixed) + ' 后可继续记录');
         return;
-    } setBackfill({ selection: { activity_type_id: t?.id ?? null, is_unrecorded: !t }, start: fixed, end: now, color: t ? colorFor(t) : '#B6B7BA', name: t?.name ?? '未记录' }); }
+    } setBackfill({ selection: { activity_type_id: t?.id ?? null, is_unrecorded: !t }, start: fixed, end: now, color: t ? colorFor(t) : '#DADCE0', name: t?.name ?? '未记录' }); }
     async function submitBackfill(ms: number) { if (!backfill)
         return; const b = backfill; setBackfill(null); await run(() => timewheelApi.backfill({ ...b.selection, end_at: toWholeSecondIso(Math.min(ms, Date.now())) })); }
     async function adjust(body: Boundary) { await run(async () => { try {
@@ -160,8 +161,7 @@ export default function TimeWheelPage() {
     function moveDay(delta: number) { const d = new Date(day + 'T12:00:00'); d.setDate(d.getDate() + delta); setDay(localDate(d)); }
     const total = splitDay(data?.records ?? [], displayDay, data?.first_record_start_at ?? null, now).filter(s => s.record && !s.record.is_unrecorded).reduce((n, s) => n + s.end - s.start, 0);
     const unrecorded = { id: 'unrecorded', name: '未记录' } as ActivityType;
-    return <section className="timewheel-page" aria-busy={busy || calendarBusy || records.isFetching}><TimeWheelHeader description="我已经做了什么" controls={<div className="date-navigation"><button aria-label="上一天" onClick={() => moveDay(-1)}><ChevronLeft size={18}/></button><label className="date-label"><span className="sr-only">选择日期</span><input type="date" className="font-mono-time" value={day} onChange={e => { if (e.target.value)
-        setDay(e.target.value); }}/></label><button aria-label="下一天" disabled={day >= localDate()} onClick={() => moveDay(1)}><ChevronRight size={18}/></button><button onClick={() => setDay(localDate())}>今天</button></div>}/>
+    return <section className="timewheel-page" aria-busy={busy || calendarBusy || records.isFetching}><TimeWheelHeader description="我已经做了什么" controls={<DateNavigation value={day} label="选择日期" current={localDate()} onChange={setDay} onPrevious={() => moveDay(-1)} onNext={() => moveDay(1)} nextDisabled={day >= localDate()}/>}/>
  {(categories.error || records.error) && <LoadError error={categories.error ?? records.error!} retry={() => { void categories.refetch(); void records.refetch(); }}/>}
  {sources.error && <LoadError error={sources.error} retry={() => void sources.refetch()}/>}
  {calendarEvents.error && <LoadError error={calendarEvents.error} retry={() => void calendarEvents.refetch()}/>}
@@ -177,9 +177,9 @@ export default function TimeWheelPage() {
         return false; const all = await timewheelApi.records(Date.parse(data.first_record_start_at), Date.now()); const rows = all.records.sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at)); const previous = rows.filter(r => Date.parse(r.end_at) <= s.start).at(-1); const next = rows.find(r => Date.parse(r.start_at) >= s.end); setModal({ start: previous ? Date.parse(previous.end_at) : Date.parse(data.first_record_start_at!), end: next ? Math.min(Date.parse(next.start_at), Date.now()) : Date.now() }); return false; }); }} onBoundary={b => void adjust(b)}/><p className="day-total">当天已记录 <span className="font-mono-time">{duration(total)}</span></p></div>
  <div className="quick-panel">
  {highlight && <button className="schedule-highlight" disabled={scheduleLocked} onClick={() => openPlanned(highlight.occurrence)}><span className="schedule-highlight-heading"><span><Bell size={15}/>{highlight.mode === 'upcoming' ? '即将开始' : '进行中'}</span><span>{highlight.minutes} 分钟{highlight.mode === 'upcoming' ? '后开始' : '后结束'}</span></span><strong>{highlight.occurrence.title}</strong><small>{scheduleTime(highlight.occurrence)} · {highlight.occurrence.calendar_name}</small></button>}
- <h2>记录活动</h2><p className="hint">单击记录 · 原地长按补录 · 拖动手柄排序</p>{types.length === 0 && <p>还没有活动，先到<Link to="/settings">设置</Link>添加一个。</p>}<div className="quick-grid">{[...types, unrecorded].map(t => <QuickButton key={t.id} type={t} disabled={busy || !!backfill || !!confirm || records.isPlaceholderData} color={t.id === 'unrecorded' ? '#B6B7BA' : colorFor(t)} onQuick={() => void run(() => t.id === 'unrecorded' ? timewheelApi.markUnrecorded() : timewheelApi.quick(t.id))} onLong={() => begin(t.id === 'unrecorded' ? undefined : t)} onMove={(id, target) => { const order = types.map(t => t.id); const from = order.indexOf(id), to = order.indexOf(target); if (from < 0 || to < 0)
-        return; order.splice(to, 0, ...order.splice(from, 1)); void run(() => timewheelApi.displayOrder(order.map((id, display_order) => ({ id, display_order })))); }}/>)}</div><p className="hint">键盘 Enter 记录，Shift + Enter 补录。</p>
- {backfill && <div className="backfill-panel"><h3>补录 · {backfill.name}</h3><p className="font-mono-time">固定起点 {localInput(backfill.start).replace('T', ' ')}</p><p className="hint">拖动圆盘结束线并松手保存，或切换日期选择跨日终点。</p><label>结束日期与时间<input type="datetime-local" step="1" min={localInput(backfill.start)} max={localInput(now)} value={localInput(backfill.end)} onChange={e => { const ms = Date.parse(e.target.value); if (Number.isFinite(ms))
+ {types.length === 0 && <p>还没有活动，先到<Link to="/settings">设置</Link>添加一个。</p>}<div className="quick-grid">{[...types, unrecorded].map((t, index) => <QuickButton before={types[index - 1]?.id} after={types[index + 1]?.id} key={t.id} type={t} disabled={busy || !!backfill || !!confirm || records.isPlaceholderData} color={t.id === 'unrecorded' ? '#DADCE0' : colorFor(t)} onQuick={() => void run(() => t.id === 'unrecorded' ? timewheelApi.markUnrecorded() : timewheelApi.quick(t.id))} onLong={() => begin(t.id === 'unrecorded' ? undefined : t)} onMove={(id, target) => { const order = types.map(t => t.id); const from = order.indexOf(id), to = order.indexOf(target); if (from < 0 || to < 0)
+        return; order.splice(to, 0, ...order.splice(from, 1)); void run(() => timewheelApi.displayOrder(order.map((id, display_order) => ({ id, display_order })))); }}/>)}</div>
+ {backfill && <div className="backfill-panel"><h3>补录 · {backfill.name}</h3><p className="font-mono-time">固定起点 {localInput(backfill.start).replace('T', ' ')}</p><p className="hint">拖动圆盘结束线并松手保存，或切换日期选择跨日终点。</p><label>结束日期与时间<DateInput type="datetime-local" step="1" min={localInput(backfill.start)} max={localInput(now)} value={localInput(backfill.end)} onChange={e => { const ms = Date.parse(e.target.value); if (Number.isFinite(ms))
         setBackfill({ ...backfill, end: Math.max(backfill.start, Math.min(now, ms)) }); }}/></label><div className="actions"><button disabled={busy || backfill.end <= backfill.start} onClick={() => void submitBackfill(backfill.end)}>确认补录</button><button onClick={() => setBackfill(null)}>取消</button></div></div>}
  {message ? <p role={failed ? 'alert' : 'status'} className={'feedback action-toast' + (failed ? ' error' : '')}>{message}</p> : busy && <p role="status" className="feedback action-toast action-toast-delayed">正在保存…</p>}
  <section className="wheel-schedules" aria-busy={calendarEvents.isFetching} aria-labelledby="wheel-schedules-title"><header><h2 id="wheel-schedules-title">{scheduleDay === localDate(new Date(now)) ? '今日日程' : '当日日程'}</h2><button disabled={!writable || scheduleLocked} onClick={() => createPlanned()}>+ 添加日程</button></header>

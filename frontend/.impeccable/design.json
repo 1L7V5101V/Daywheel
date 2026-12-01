@@ -1,0 +1,942 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-01T10:56:45.191149+00:00",
+  "title": "Design System: Daywheel",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "primary",
+        "canonical": "#0b57d0",
+        "tonalRamp": [
+          "oklch(15% 0.19916 260.60)",
+          "oklch(26% 0.19916 260.60)",
+          "oklch(38% 0.19916 260.60)",
+          "oklch(49% 0.19916 260.60)",
+          "oklch(61% 0.19916 260.60)",
+          "oklch(72% 0.19916 260.60)",
+          "oklch(84% 0.19916 260.60)",
+          "oklch(95% 0.19916 260.60)"
+        ]
+      },
+      "primary-soft": {
+        "role": "secondary",
+        "displayName": "primary-soft",
+        "canonical": "#d3e3fd",
+        "tonalRamp": [
+          "oklch(15% 0.03956 260.15)",
+          "oklch(26% 0.03956 260.15)",
+          "oklch(38% 0.03956 260.15)",
+          "oklch(49% 0.03956 260.15)",
+          "oklch(61% 0.03956 260.15)",
+          "oklch(72% 0.03956 260.15)",
+          "oklch(84% 0.03956 260.15)",
+          "oklch(95% 0.03956 260.15)"
+        ]
+      },
+      "canvas": {
+        "role": "neutral",
+        "displayName": "canvas",
+        "canonical": "#f8fafd",
+        "tonalRamp": [
+          "oklch(15% 0.00452 258.32)",
+          "oklch(26% 0.00452 258.32)",
+          "oklch(38% 0.00452 258.32)",
+          "oklch(49% 0.00452 258.32)",
+          "oklch(61% 0.00452 258.32)",
+          "oklch(72% 0.00452 258.32)",
+          "oklch(84% 0.00452 258.32)",
+          "oklch(95% 0.00452 258.32)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "surface",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15% 0.00000 89.88)",
+          "oklch(26% 0.00000 89.88)",
+          "oklch(38% 0.00000 89.88)",
+          "oklch(49% 0.00000 89.88)",
+          "oklch(61% 0.00000 89.88)",
+          "oklch(72% 0.00000 89.88)",
+          "oklch(84% 0.00000 89.88)",
+          "oklch(95% 0.00000 89.88)"
+        ]
+      },
+      "text": {
+        "role": "neutral",
+        "displayName": "text",
+        "canonical": "#1f1f1f",
+        "tonalRamp": [
+          "oklch(15% 0.00000 89.88)",
+          "oklch(26% 0.00000 89.88)",
+          "oklch(38% 0.00000 89.88)",
+          "oklch(49% 0.00000 89.88)",
+          "oklch(61% 0.00000 89.88)",
+          "oklch(72% 0.00000 89.88)",
+          "oklch(84% 0.00000 89.88)",
+          "oklch(95% 0.00000 89.88)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "muted",
+        "canonical": "#5f6368",
+        "tonalRamp": [
+          "oklch(15% 0.00939 253.91)",
+          "oklch(26% 0.00939 253.91)",
+          "oklch(38% 0.00939 253.91)",
+          "oklch(49% 0.00939 253.91)",
+          "oklch(61% 0.00939 253.91)",
+          "oklch(72% 0.00939 253.91)",
+          "oklch(84% 0.00939 253.91)",
+          "oklch(95% 0.00939 253.91)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "line",
+        "canonical": "#e1e3e1",
+        "tonalRamp": [
+          "oklch(15% 0.00343 145.55)",
+          "oklch(26% 0.00343 145.55)",
+          "oklch(38% 0.00343 145.55)",
+          "oklch(49% 0.00343 145.55)",
+          "oklch(61% 0.00343 145.55)",
+          "oklch(72% 0.00343 145.55)",
+          "oklch(84% 0.00343 145.55)",
+          "oklch(95% 0.00343 145.55)"
+        ]
+      },
+      "hover": {
+        "role": "neutral",
+        "displayName": "hover",
+        "canonical": "#e9eef6",
+        "tonalRamp": [
+          "oklch(15% 0.01203 259.82)",
+          "oklch(26% 0.01203 259.82)",
+          "oklch(38% 0.01203 259.82)",
+          "oklch(49% 0.01203 259.82)",
+          "oklch(61% 0.01203 259.82)",
+          "oklch(72% 0.01203 259.82)",
+          "oklch(84% 0.01203 259.82)",
+          "oklch(95% 0.01203 259.82)"
+        ]
+      },
+      "field": {
+        "role": "neutral",
+        "displayName": "field",
+        "canonical": "#eef2f8",
+        "tonalRamp": [
+          "oklch(15% 0.00911 258.34)",
+          "oklch(26% 0.00911 258.34)",
+          "oklch(38% 0.00911 258.34)",
+          "oklch(49% 0.00911 258.34)",
+          "oklch(61% 0.00911 258.34)",
+          "oklch(72% 0.00911 258.34)",
+          "oklch(84% 0.00911 258.34)",
+          "oklch(95% 0.00911 258.34)"
+        ]
+      },
+      "danger": {
+        "role": "secondary",
+        "displayName": "danger",
+        "canonical": "#b3261e",
+        "tonalRamp": [
+          "oklch(15% 0.17832 28.70)",
+          "oklch(26% 0.17832 28.70)",
+          "oklch(38% 0.17832 28.70)",
+          "oklch(49% 0.17832 28.70)",
+          "oklch(61% 0.17832 28.70)",
+          "oklch(72% 0.17832 28.70)",
+          "oklch(84% 0.17832 28.70)",
+          "oklch(95% 0.17832 28.70)"
+        ]
+      },
+      "calendar-line": {
+        "role": "secondary",
+        "displayName": "calendar-line",
+        "canonical": "#e5e7ed",
+        "tonalRamp": [
+          "oklch(15% 0.00837 271.32)",
+          "oklch(26% 0.00837 271.32)",
+          "oklch(38% 0.00837 271.32)",
+          "oklch(49% 0.00837 271.32)",
+          "oklch(61% 0.00837 271.32)",
+          "oklch(72% 0.00837 271.32)",
+          "oklch(84% 0.00837 271.32)",
+          "oklch(95% 0.00837 271.32)"
+        ]
+      },
+      "calendar-today": {
+        "role": "secondary",
+        "displayName": "calendar-today",
+        "canonical": "#0b57d0",
+        "tonalRamp": [
+          "oklch(15% 0.19916 260.60)",
+          "oklch(26% 0.19916 260.60)",
+          "oklch(38% 0.19916 260.60)",
+          "oklch(49% 0.19916 260.60)",
+          "oklch(61% 0.19916 260.60)",
+          "oklch(72% 0.19916 260.60)",
+          "oklch(84% 0.19916 260.60)",
+          "oklch(95% 0.19916 260.60)"
+        ]
+      },
+      "calendar-now": {
+        "role": "secondary",
+        "displayName": "calendar-now",
+        "canonical": "#d93025",
+        "tonalRamp": [
+          "oklch(15% 0.20625 29.01)",
+          "oklch(26% 0.20625 29.01)",
+          "oklch(38% 0.20625 29.01)",
+          "oklch(49% 0.20625 29.01)",
+          "oklch(61% 0.20625 29.01)",
+          "oklch(72% 0.20625 29.01)",
+          "oklch(84% 0.20625 29.01)",
+          "oklch(95% 0.20625 29.01)"
+        ]
+      },
+      "dark-primary": {
+        "role": "primary",
+        "displayName": "dark-primary",
+        "canonical": "#a8c7fa",
+        "tonalRamp": [
+          "oklch(15% 0.07966 260.26)",
+          "oklch(26% 0.07966 260.26)",
+          "oklch(38% 0.07966 260.26)",
+          "oklch(49% 0.07966 260.26)",
+          "oklch(61% 0.07966 260.26)",
+          "oklch(72% 0.07966 260.26)",
+          "oklch(84% 0.07966 260.26)",
+          "oklch(95% 0.07966 260.26)"
+        ]
+      },
+      "dark-primary-soft": {
+        "role": "secondary",
+        "displayName": "dark-primary-soft",
+        "canonical": "#263c60",
+        "tonalRamp": [
+          "oklch(15% 0.06888 259.83)",
+          "oklch(26% 0.06888 259.83)",
+          "oklch(38% 0.06888 259.83)",
+          "oklch(49% 0.06888 259.83)",
+          "oklch(61% 0.06888 259.83)",
+          "oklch(72% 0.06888 259.83)",
+          "oklch(84% 0.06888 259.83)",
+          "oklch(95% 0.06888 259.83)"
+        ]
+      },
+      "dark-canvas": {
+        "role": "neutral",
+        "displayName": "dark-canvas",
+        "canonical": "#17191d",
+        "tonalRamp": [
+          "oklch(15% 0.00846 264.38)",
+          "oklch(26% 0.00846 264.38)",
+          "oklch(38% 0.00846 264.38)",
+          "oklch(49% 0.00846 264.38)",
+          "oklch(61% 0.00846 264.38)",
+          "oklch(72% 0.00846 264.38)",
+          "oklch(84% 0.00846 264.38)",
+          "oklch(95% 0.00846 264.38)"
+        ]
+      },
+      "dark-surface": {
+        "role": "neutral",
+        "displayName": "dark-surface",
+        "canonical": "#202124",
+        "tonalRamp": [
+          "oklch(15% 0.00585 271.18)",
+          "oklch(26% 0.00585 271.18)",
+          "oklch(38% 0.00585 271.18)",
+          "oklch(49% 0.00585 271.18)",
+          "oklch(61% 0.00585 271.18)",
+          "oklch(72% 0.00585 271.18)",
+          "oklch(84% 0.00585 271.18)",
+          "oklch(95% 0.00585 271.18)"
+        ]
+      },
+      "dark-text": {
+        "role": "neutral",
+        "displayName": "dark-text",
+        "canonical": "#e3e3e3",
+        "tonalRamp": [
+          "oklch(15% 0.00000 89.88)",
+          "oklch(26% 0.00000 89.88)",
+          "oklch(38% 0.00000 89.88)",
+          "oklch(49% 0.00000 89.88)",
+          "oklch(61% 0.00000 89.88)",
+          "oklch(72% 0.00000 89.88)",
+          "oklch(84% 0.00000 89.88)",
+          "oklch(95% 0.00000 89.88)"
+        ]
+      },
+      "dark-muted": {
+        "role": "neutral",
+        "displayName": "dark-muted",
+        "canonical": "#c4c7c5",
+        "tonalRamp": [
+          "oklch(15% 0.00429 157.16)",
+          "oklch(26% 0.00429 157.16)",
+          "oklch(38% 0.00429 157.16)",
+          "oklch(49% 0.00429 157.16)",
+          "oklch(61% 0.00429 157.16)",
+          "oklch(72% 0.00429 157.16)",
+          "oklch(84% 0.00429 157.16)",
+          "oklch(95% 0.00429 157.16)"
+        ]
+      },
+      "dark-line": {
+        "role": "neutral",
+        "displayName": "dark-line",
+        "canonical": "#444746",
+        "tonalRamp": [
+          "oklch(15% 0.00430 174.27)",
+          "oklch(26% 0.00430 174.27)",
+          "oklch(38% 0.00430 174.27)",
+          "oklch(49% 0.00430 174.27)",
+          "oklch(61% 0.00430 174.27)",
+          "oklch(72% 0.00430 174.27)",
+          "oklch(84% 0.00430 174.27)",
+          "oklch(95% 0.00430 174.27)"
+        ]
+      },
+      "dark-hover": {
+        "role": "neutral",
+        "displayName": "dark-hover",
+        "canonical": "#30343b",
+        "tonalRamp": [
+          "oklch(15% 0.01361 261.72)",
+          "oklch(26% 0.01361 261.72)",
+          "oklch(38% 0.01361 261.72)",
+          "oklch(49% 0.01361 261.72)",
+          "oklch(61% 0.01361 261.72)",
+          "oklch(72% 0.01361 261.72)",
+          "oklch(84% 0.01361 261.72)",
+          "oklch(95% 0.01361 261.72)"
+        ]
+      },
+      "dark-field": {
+        "role": "neutral",
+        "displayName": "dark-field",
+        "canonical": "#292d34",
+        "tonalRamp": [
+          "oklch(15% 0.01393 261.70)",
+          "oklch(26% 0.01393 261.70)",
+          "oklch(38% 0.01393 261.70)",
+          "oklch(49% 0.01393 261.70)",
+          "oklch(61% 0.01393 261.70)",
+          "oklch(72% 0.01393 261.70)",
+          "oklch(84% 0.01393 261.70)",
+          "oklch(95% 0.01393 261.70)"
+        ]
+      },
+      "dark-danger": {
+        "role": "secondary",
+        "displayName": "dark-danger",
+        "canonical": "#f2b8b5",
+        "tonalRamp": [
+          "oklch(15% 0.06771 22.01)",
+          "oklch(26% 0.06771 22.01)",
+          "oklch(38% 0.06771 22.01)",
+          "oklch(49% 0.06771 22.01)",
+          "oklch(61% 0.06771 22.01)",
+          "oklch(72% 0.06771 22.01)",
+          "oklch(84% 0.06771 22.01)",
+          "oklch(95% 0.06771 22.01)"
+        ]
+      },
+      "dark-calendar-today": {
+        "role": "secondary",
+        "displayName": "dark-calendar-today",
+        "canonical": "#a8c7fa",
+        "tonalRamp": [
+          "oklch(15% 0.07966 260.26)",
+          "oklch(26% 0.07966 260.26)",
+          "oklch(38% 0.07966 260.26)",
+          "oklch(49% 0.07966 260.26)",
+          "oklch(61% 0.07966 260.26)",
+          "oklch(72% 0.07966 260.26)",
+          "oklch(84% 0.07966 260.26)",
+          "oklch(95% 0.07966 260.26)"
+        ]
+      },
+      "berry": {
+        "role": "secondary",
+        "displayName": "berry",
+        "canonical": "#AD1457",
+        "tonalRamp": [
+          "oklch(15% 0.18685 2.53)",
+          "oklch(26% 0.18685 2.53)",
+          "oklch(38% 0.18685 2.53)",
+          "oklch(49% 0.18685 2.53)",
+          "oklch(61% 0.18685 2.53)",
+          "oklch(72% 0.18685 2.53)",
+          "oklch(84% 0.18685 2.53)",
+          "oklch(95% 0.18685 2.53)"
+        ]
+      },
+      "rose": {
+        "role": "secondary",
+        "displayName": "rose",
+        "canonical": "#D81B60",
+        "tonalRamp": [
+          "oklch(15% 0.21777 7.85)",
+          "oklch(26% 0.21777 7.85)",
+          "oklch(38% 0.21777 7.85)",
+          "oklch(49% 0.21777 7.85)",
+          "oklch(61% 0.21777 7.85)",
+          "oklch(72% 0.21777 7.85)",
+          "oklch(84% 0.21777 7.85)",
+          "oklch(95% 0.21777 7.85)"
+        ]
+      },
+      "coral": {
+        "role": "secondary",
+        "displayName": "coral",
+        "canonical": "#E67C73",
+        "tonalRamp": [
+          "oklch(15% 0.13256 26.04)",
+          "oklch(26% 0.13256 26.04)",
+          "oklch(38% 0.13256 26.04)",
+          "oklch(49% 0.13256 26.04)",
+          "oklch(61% 0.13256 26.04)",
+          "oklch(72% 0.13256 26.04)",
+          "oklch(84% 0.13256 26.04)",
+          "oklch(95% 0.13256 26.04)"
+        ]
+      },
+      "red": {
+        "role": "secondary",
+        "displayName": "red",
+        "canonical": "#D50000",
+        "tonalRamp": [
+          "oklch(15% 0.22496 29.23)",
+          "oklch(26% 0.22496 29.23)",
+          "oklch(38% 0.22496 29.23)",
+          "oklch(49% 0.22496 29.23)",
+          "oklch(61% 0.22496 29.23)",
+          "oklch(72% 0.22496 29.23)",
+          "oklch(84% 0.22496 29.23)",
+          "oklch(95% 0.22496 29.23)"
+        ]
+      },
+      "red-orange": {
+        "role": "secondary",
+        "displayName": "red-orange",
+        "canonical": "#F4511E",
+        "tonalRamp": [
+          "oklch(15% 0.20757 36.33)",
+          "oklch(26% 0.20757 36.33)",
+          "oklch(38% 0.20757 36.33)",
+          "oklch(49% 0.20757 36.33)",
+          "oklch(61% 0.20757 36.33)",
+          "oklch(72% 0.20757 36.33)",
+          "oklch(84% 0.20757 36.33)",
+          "oklch(95% 0.20757 36.33)"
+        ]
+      },
+      "orange": {
+        "role": "secondary",
+        "displayName": "orange",
+        "canonical": "#EF6C00",
+        "tonalRamp": [
+          "oklch(15% 0.18474 48.15)",
+          "oklch(26% 0.18474 48.15)",
+          "oklch(38% 0.18474 48.15)",
+          "oklch(49% 0.18474 48.15)",
+          "oklch(61% 0.18474 48.15)",
+          "oklch(72% 0.18474 48.15)",
+          "oklch(84% 0.18474 48.15)",
+          "oklch(95% 0.18474 48.15)"
+        ]
+      },
+      "amber": {
+        "role": "secondary",
+        "displayName": "amber",
+        "canonical": "#F09300",
+        "tonalRamp": [
+          "oklch(15% 0.16503 66.32)",
+          "oklch(26% 0.16503 66.32)",
+          "oklch(38% 0.16503 66.32)",
+          "oklch(49% 0.16503 66.32)",
+          "oklch(61% 0.16503 66.32)",
+          "oklch(72% 0.16503 66.32)",
+          "oklch(84% 0.16503 66.32)",
+          "oklch(95% 0.16503 66.32)"
+        ]
+      },
+      "gold": {
+        "role": "secondary",
+        "displayName": "gold",
+        "canonical": "#F6BF26",
+        "tonalRamp": [
+          "oklch(15% 0.16221 86.33)",
+          "oklch(26% 0.16221 86.33)",
+          "oklch(38% 0.16221 86.33)",
+          "oklch(49% 0.16221 86.33)",
+          "oklch(61% 0.16221 86.33)",
+          "oklch(72% 0.16221 86.33)",
+          "oklch(84% 0.16221 86.33)",
+          "oklch(95% 0.16221 86.33)"
+        ]
+      },
+      "mustard": {
+        "role": "secondary",
+        "displayName": "mustard",
+        "canonical": "#E4C441",
+        "tonalRamp": [
+          "oklch(15% 0.14798 94.96)",
+          "oklch(26% 0.14798 94.96)",
+          "oklch(38% 0.14798 94.96)",
+          "oklch(49% 0.14798 94.96)",
+          "oklch(61% 0.14798 94.96)",
+          "oklch(72% 0.14798 94.96)",
+          "oklch(84% 0.14798 94.96)",
+          "oklch(95% 0.14798 94.96)"
+        ]
+      },
+      "lime": {
+        "role": "secondary",
+        "displayName": "lime",
+        "canonical": "#C0CA33",
+        "tonalRamp": [
+          "oklch(15% 0.16478 113.40)",
+          "oklch(26% 0.16478 113.40)",
+          "oklch(38% 0.16478 113.40)",
+          "oklch(49% 0.16478 113.40)",
+          "oklch(61% 0.16478 113.40)",
+          "oklch(72% 0.16478 113.40)",
+          "oklch(84% 0.16478 113.40)",
+          "oklch(95% 0.16478 113.40)"
+        ]
+      },
+      "grass": {
+        "role": "secondary",
+        "displayName": "grass",
+        "canonical": "#7CB342",
+        "tonalRamp": [
+          "oklch(15% 0.15525 131.38)",
+          "oklch(26% 0.15525 131.38)",
+          "oklch(38% 0.15525 131.38)",
+          "oklch(49% 0.15525 131.38)",
+          "oklch(61% 0.15525 131.38)",
+          "oklch(72% 0.15525 131.38)",
+          "oklch(84% 0.15525 131.38)",
+          "oklch(95% 0.15525 131.38)"
+        ]
+      },
+      "deep-green": {
+        "role": "secondary",
+        "displayName": "deep-green",
+        "canonical": "#0B8043",
+        "tonalRamp": [
+          "oklch(15% 0.13330 152.68)",
+          "oklch(26% 0.13330 152.68)",
+          "oklch(38% 0.13330 152.68)",
+          "oklch(49% 0.13330 152.68)",
+          "oklch(61% 0.13330 152.68)",
+          "oklch(72% 0.13330 152.68)",
+          "oklch(84% 0.13330 152.68)",
+          "oklch(95% 0.13330 152.68)"
+        ]
+      },
+      "mint": {
+        "role": "secondary",
+        "displayName": "mint",
+        "canonical": "#33B679",
+        "tonalRamp": [
+          "oklch(15% 0.14408 158.23)",
+          "oklch(26% 0.14408 158.23)",
+          "oklch(38% 0.14408 158.23)",
+          "oklch(49% 0.14408 158.23)",
+          "oklch(61% 0.14408 158.23)",
+          "oklch(72% 0.14408 158.23)",
+          "oklch(84% 0.14408 158.23)",
+          "oklch(95% 0.14408 158.23)"
+        ]
+      },
+      "teal": {
+        "role": "secondary",
+        "displayName": "teal",
+        "canonical": "#009688",
+        "tonalRamp": [
+          "oklch(15% 0.10743 183.38)",
+          "oklch(26% 0.10743 183.38)",
+          "oklch(38% 0.10743 183.38)",
+          "oklch(49% 0.10743 183.38)",
+          "oklch(61% 0.10743 183.38)",
+          "oklch(72% 0.10743 183.38)",
+          "oklch(84% 0.10743 183.38)",
+          "oklch(95% 0.10743 183.38)"
+        ]
+      },
+      "sky": {
+        "role": "secondary",
+        "displayName": "sky",
+        "canonical": "#039BE5",
+        "tonalRamp": [
+          "oklch(15% 0.15226 240.75)",
+          "oklch(26% 0.15226 240.75)",
+          "oklch(38% 0.15226 240.75)",
+          "oklch(49% 0.15226 240.75)",
+          "oklch(61% 0.15226 240.75)",
+          "oklch(72% 0.15226 240.75)",
+          "oklch(84% 0.15226 240.75)",
+          "oklch(95% 0.15226 240.75)"
+        ]
+      },
+      "calendar-blue": {
+        "role": "secondary",
+        "displayName": "calendar-blue",
+        "canonical": "#4285F4",
+        "tonalRamp": [
+          "oklch(15% 0.18003 259.96)",
+          "oklch(26% 0.18003 259.96)",
+          "oklch(38% 0.18003 259.96)",
+          "oklch(49% 0.18003 259.96)",
+          "oklch(61% 0.18003 259.96)",
+          "oklch(72% 0.18003 259.96)",
+          "oklch(84% 0.18003 259.96)",
+          "oklch(95% 0.18003 259.96)"
+        ]
+      },
+      "periwinkle": {
+        "role": "secondary",
+        "displayName": "periwinkle",
+        "canonical": "#7986CB",
+        "tonalRamp": [
+          "oklch(15% 0.10471 274.91)",
+          "oklch(26% 0.10471 274.91)",
+          "oklch(38% 0.10471 274.91)",
+          "oklch(49% 0.10471 274.91)",
+          "oklch(61% 0.10471 274.91)",
+          "oklch(72% 0.10471 274.91)",
+          "oklch(84% 0.10471 274.91)",
+          "oklch(95% 0.10471 274.91)"
+        ]
+      },
+      "indigo": {
+        "role": "secondary",
+        "displayName": "indigo",
+        "canonical": "#3F51B5",
+        "tonalRamp": [
+          "oklch(15% 0.15892 271.40)",
+          "oklch(26% 0.15892 271.40)",
+          "oklch(38% 0.15892 271.40)",
+          "oklch(49% 0.15892 271.40)",
+          "oklch(61% 0.15892 271.40)",
+          "oklch(72% 0.15892 271.40)",
+          "oklch(84% 0.15892 271.40)",
+          "oklch(95% 0.15892 271.40)"
+        ]
+      },
+      "lilac": {
+        "role": "secondary",
+        "displayName": "lilac",
+        "canonical": "#B39DDB",
+        "tonalRamp": [
+          "oklch(15% 0.09094 300.46)",
+          "oklch(26% 0.09094 300.46)",
+          "oklch(38% 0.09094 300.46)",
+          "oklch(49% 0.09094 300.46)",
+          "oklch(61% 0.09094 300.46)",
+          "oklch(72% 0.09094 300.46)",
+          "oklch(84% 0.09094 300.46)",
+          "oklch(95% 0.09094 300.46)"
+        ]
+      },
+      "mauve": {
+        "role": "secondary",
+        "displayName": "mauve",
+        "canonical": "#9E69AF",
+        "tonalRamp": [
+          "oklch(15% 0.11835 317.67)",
+          "oklch(26% 0.11835 317.67)",
+          "oklch(38% 0.11835 317.67)",
+          "oklch(49% 0.11835 317.67)",
+          "oklch(61% 0.11835 317.67)",
+          "oklch(72% 0.11835 317.67)",
+          "oklch(84% 0.11835 317.67)",
+          "oklch(95% 0.11835 317.67)"
+        ]
+      },
+      "violet": {
+        "role": "secondary",
+        "displayName": "violet",
+        "canonical": "#8E24AA",
+        "tonalRamp": [
+          "oklch(15% 0.20760 317.97)",
+          "oklch(26% 0.20760 317.97)",
+          "oklch(38% 0.20760 317.97)",
+          "oklch(49% 0.20760 317.97)",
+          "oklch(61% 0.20760 317.97)",
+          "oklch(72% 0.20760 317.97)",
+          "oklch(84% 0.20760 317.97)",
+          "oklch(95% 0.20760 317.97)"
+        ]
+      },
+      "brown": {
+        "role": "secondary",
+        "displayName": "brown",
+        "canonical": "#795548",
+        "tonalRamp": [
+          "oklch(15% 0.05253 40.69)",
+          "oklch(26% 0.05253 40.69)",
+          "oklch(38% 0.05253 40.69)",
+          "oklch(49% 0.05253 40.69)",
+          "oklch(61% 0.05253 40.69)",
+          "oklch(72% 0.05253 40.69)",
+          "oklch(84% 0.05253 40.69)",
+          "oklch(95% 0.05253 40.69)"
+        ]
+      },
+      "charcoal": {
+        "role": "secondary",
+        "displayName": "charcoal",
+        "canonical": "#616161",
+        "tonalRamp": [
+          "oklch(15% 0.00000 89.88)",
+          "oklch(26% 0.00000 89.88)",
+          "oklch(38% 0.00000 89.88)",
+          "oklch(49% 0.00000 89.88)",
+          "oklch(61% 0.00000 89.88)",
+          "oklch(72% 0.00000 89.88)",
+          "oklch(84% 0.00000 89.88)",
+          "oklch(95% 0.00000 89.88)"
+        ]
+      },
+      "warm-gray": {
+        "role": "secondary",
+        "displayName": "warm-gray",
+        "canonical": "#A79B8E",
+        "tonalRamp": [
+          "oklch(15% 0.02336 69.66)",
+          "oklch(26% 0.02336 69.66)",
+          "oklch(38% 0.02336 69.66)",
+          "oklch(49% 0.02336 69.66)",
+          "oklch(61% 0.02336 69.66)",
+          "oklch(72% 0.02336 69.66)",
+          "oklch(84% 0.02336 69.66)",
+          "oklch(95% 0.02336 69.66)"
+        ]
+      },
+      "unrecorded": {
+        "role": "neutral",
+        "displayName": "unrecorded",
+        "canonical": "#DADCE0",
+        "tonalRamp": [
+          "oklch(15% 0.00587 264.53)",
+          "oklch(26% 0.00587 264.53)",
+          "oklch(38% 0.00587 264.53)",
+          "oklch(49% 0.00587 264.53)",
+          "oklch(61% 0.00587 264.53)",
+          "oklch(72% 0.00587 264.53)",
+          "oklch(84% 0.00587 264.53)",
+          "oklch(95% 0.00587 264.53)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "页面标题",
+        "purpose": "桌面30px，640px及以下27px。"
+      },
+      "body": {
+        "displayName": "正文",
+        "purpose": "系统字体，段落行高1.7。"
+      }
+    },
+    "shadows": [
+      {
+        "name": "menu",
+        "value": "0 8px 32px rgb(32 33 36 / .12)",
+        "purpose": "菜单。"
+      },
+      {
+        "name": "toast",
+        "value": "0 8px 28px rgb(32 33 36 / .12)",
+        "purpose": "操作提示。"
+      },
+      {
+        "name": "mobile-navigation",
+        "value": "0 4px 24px rgb(32 33 36 / .08)",
+        "purpose": "手机底部导航。"
+      },
+      {
+        "name": "date-popover",
+        "value": "0 12px 48px rgb(32 33 36 / .18)",
+        "purpose": "日期浮层。"
+      },
+      {
+        "name": "dialog",
+        "value": "0 24px 80px rgb(32 33 36 / .18)",
+        "purpose": "原生对话框。"
+      }
+    ],
+    "motion": [
+      {
+        "name": "control-transition",
+        "value": "background-color .16s, color .16s, box-shadow .16s",
+        "purpose": "按钮状态反馈。减少动态效果偏好下关闭。"
+      },
+      {
+        "name": "field-transition",
+        "value": "background-color .16s",
+        "purpose": "输入字段聚焦反馈。减少动态效果偏好下关闭。"
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "mobile-max",
+        "value": "640px"
+      },
+      {
+        "name": "compact-calendar-max",
+        "value": "800px"
+      },
+      {
+        "name": "compact-sidebar-max",
+        "value": "1050px"
+      },
+      {
+        "name": "wide-content-min",
+        "value": "1600px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "主按钮",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "保存与确认操作。",
+      "html": "<button class=\"ds-primary\">保存</button>",
+      "css": ".ds-primary{font-family:'Segoe UI','Microsoft YaHei',sans-serif;border:0;border-radius:16px;padding:10px 18px;min-height:44px;font-size:14px;font-weight:500;background:var(--accent,#0b57d0);color:#fff;cursor:pointer;transition:background-color .16s,color .16s,box-shadow .16s}.ds-primary:hover:not(:disabled){background:color-mix(in srgb,var(--accent,#0b57d0) 86%,#1f1f1f)}.ds-primary:focus-visible{outline:2px solid var(--focus,#0b57d0);outline-offset:3px}.ds-primary:disabled{opacity:.45;cursor:default}:host-context(html.dark) .ds-primary{color:#062e6f}@media(prefers-reduced-motion:reduce){.ds-primary{transition:none}}"
+    },
+    {
+      "name": "普通按钮",
+      "kind": "button",
+      "refersTo": "button-default",
+      "description": "次要操作与工具栏。",
+      "html": "<button class=\"ds-default\">今天</button>",
+      "css": ".ds-default{font-family:'Segoe UI','Microsoft YaHei',sans-serif;border:0;border-radius:16px;padding:10px 18px;min-height:44px;background:var(--field,#eef2f8);color:var(--text,#1f1f1f);font-size:14px;font-weight:500;cursor:pointer;transition:background-color .16s,color .16s,box-shadow .16s}.ds-default:hover:not(:disabled){background:var(--hover,#e9eef6)}.ds-default:focus-visible{outline:2px solid var(--focus,#0b57d0);outline-offset:3px}.ds-default:disabled{opacity:.45;cursor:default}@media(prefers-reduced-motion:reduce){.ds-default{transition:none}}"
+    },
+    {
+      "name": "输入字段",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "带清晰标签的无描边字段。",
+      "html": "<label class=\"ds-label\">事项名称<input class=\"ds-input\" placeholder=\"输入事项\" /></label>",
+      "css": ".ds-label{font-family:'Segoe UI','Microsoft YaHei',sans-serif;display:flex;flex-direction:column;gap:8px;color:var(--text,#1f1f1f);font-size:13px}.ds-input{font-family:'Segoe UI','Microsoft YaHei',sans-serif;border:0;border-radius:14px;padding:12px 16px;min-height:46px;background:var(--field,#eef2f8);color:var(--text,#1f1f1f);font-size:14px;transition:background-color .16s}.ds-input::placeholder{color:var(--muted,#5f6368);opacity:1}.ds-input:focus{background:var(--hover,#e9eef6)}.ds-input:focus-visible{outline:2px solid var(--focus,#0b57d0);outline-offset:3px}@media(prefers-reduced-motion:reduce){.ds-input{transition:none}}"
+    },
+    {
+      "name": "侧栏导航",
+      "kind": "nav",
+      "refersTo": "navigation-active",
+      "description": "当前模块以浅蓝底标识。",
+      "html": "<nav class=\"ds-nav\" aria-label=\"模块\"><a class=\"ds-link ds-active\" href=\"#timewheel\" aria-current=\"page\">时间轮</a><a class=\"ds-link\" href=\"#calendar\">日历</a></nav>",
+      "css": ".ds-nav{font-family:'Segoe UI','Microsoft YaHei',sans-serif;display:grid;gap:6px}.ds-link{display:flex;align-items:center;min-height:48px;border-radius:18px;padding:13px 18px;color:var(--muted,#5f6368);text-decoration:none}.ds-link:hover{background:var(--hover,#e9eef6)}.ds-link.ds-active{background:var(--accent-soft,#d3e3fd);color:var(--accent,#0b57d0);font-weight:600}.ds-link:focus-visible{outline:2px solid var(--focus,#0b57d0);outline-offset:3px}"
+    },
+    {
+      "name": "标记",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "用于简短状态与元数据。",
+      "html": "<span class=\"ds-chip\">本地</span>",
+      "css": ".ds-chip{font-family:'Segoe UI','Microsoft YaHei',sans-serif;display:inline-block;border:0;border-radius:8px;padding:3px 8px;background:var(--field,#eef2f8);color:var(--text,#1f1f1f);font-size:11px}"
+    },
+    {
+      "name": "主内容区域",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "时间轮等主内容的无投影容器。",
+      "html": "<section class=\"ds-card\"><h2>时间轮</h2></section>",
+      "css": ".ds-card{font-family:'Segoe UI','Microsoft YaHei',sans-serif;border:0;border-radius:28px;padding:28px;background:var(--surface,#fff);color:var(--text,#1f1f1f)}.ds-card h2{margin:0;font-size:20px;font-weight:600}.ds-card p{margin:8px 0 0;font-size:13px;line-height:1.7;color:var(--muted,#5f6368)}@media(max-width:640px){.ds-card{padding:18px;border-radius:24px}}"
+    },
+    {
+      "name": "日期浮层",
+      "kind": "custom",
+      "refersTo": "input",
+      "description": "展示 DateInput 的浮层外观；日期提交、约束和键盘逻辑由 React 组件提供。",
+      "html": "<section class=\"ds-date\" aria-label=\"日期选择外观\"><div class=\"ds-date-title\">2026年12月</div><div class=\"ds-days\"><button class=\"ds-day ds-selected\" type=\"button\" aria-pressed=\"true\">1</button><button class=\"ds-day\" type=\"button\" aria-pressed=\"false\">2</button><button class=\"ds-day\" type=\"button\" aria-pressed=\"false\">3</button><button class=\"ds-day\" type=\"button\" aria-pressed=\"false\">4</button><button class=\"ds-day\" type=\"button\" aria-pressed=\"false\">5</button><button class=\"ds-day\" type=\"button\" aria-pressed=\"false\">6</button><button class=\"ds-day\" type=\"button\" aria-pressed=\"false\">7</button><button class=\"ds-day\" type=\"button\" aria-pressed=\"false\">8</button><button class=\"ds-day\" type=\"button\" aria-pressed=\"false\">9</button><button class=\"ds-day\" type=\"button\" aria-pressed=\"false\">10</button><button class=\"ds-day\" type=\"button\" aria-pressed=\"false\">11</button><button class=\"ds-day\" type=\"button\" aria-pressed=\"false\">12</button><button class=\"ds-day\" type=\"button\" aria-pressed=\"false\">13</button><button class=\"ds-day\" type=\"button\" aria-pressed=\"false\">14</button><button class=\"ds-day\" type=\"button\" aria-pressed=\"false\">15</button><button class=\"ds-day\" type=\"button\" aria-pressed=\"false\">16</button><button class=\"ds-day\" type=\"button\" aria-pressed=\"false\">17</button><button class=\"ds-day\" type=\"button\" aria-pressed=\"false\">18</button><button class=\"ds-day\" type=\"button\" aria-pressed=\"false\">19</button><button class=\"ds-day\" type=\"button\" aria-pressed=\"false\">20</button><button class=\"ds-day\" type=\"button\" aria-pressed=\"false\">21</button><button class=\"ds-day\" type=\"button\" aria-pressed=\"false\">22</button><button class=\"ds-day\" type=\"button\" aria-pressed=\"false\">23</button><button class=\"ds-day\" type=\"button\" aria-pressed=\"false\">24</button><button class=\"ds-day\" type=\"button\" aria-pressed=\"false\">25</button><button class=\"ds-day\" type=\"button\" aria-pressed=\"false\">26</button><button class=\"ds-day\" type=\"button\" aria-pressed=\"false\">27</button><button class=\"ds-day\" type=\"button\" aria-pressed=\"false\">28</button></div></section>",
+      "css": ".ds-date{font-family:'Segoe UI','Microsoft YaHei',sans-serif;width:268px;border:0;border-radius:24px;padding:16px;background:var(--surface,#fff);color:var(--text,#1f1f1f);box-shadow:0 12px 48px rgb(32 33 36 / .18)}.ds-date-title{font-size:14px;font-weight:600;padding:8px 6px;margin-bottom:10px}.ds-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}.ds-day{font-family:'Segoe UI','Microsoft YaHei',sans-serif;justify-self:center;width:34px;height:34px;min-height:34px;border:0;border-radius:50%;padding:0;background:transparent;color:var(--text,#1f1f1f);font-size:12px;font-weight:400;cursor:pointer}.ds-day:hover{background:var(--hover,#e9eef6)}.ds-day.ds-selected,.ds-day.ds-selected:hover{background:var(--calendar-today,#0b57d0);color:#fff;font-weight:600}.ds-day:focus-visible{outline:2px solid var(--focus,#0b57d0);outline-offset:3px}:host-context(html.dark) .ds-day.ds-selected{color:#102344}"
+    },
+    {
+      "name": "活动色板",
+      "kind": "custom",
+      "refersTo": "chip",
+      "description": "色板按钮选中态；完整24色与顺序见 activityPalette。",
+      "html": "<div class=\"ds-palette\" role=\"group\" aria-label=\"活动颜色\"><button class=\"ds-swatch\" aria-label=\"莓红 #AD1457\" aria-pressed=\"false\" style=\"--swatch-color:#AD1457\"><span></span></button><button class=\"ds-swatch\" aria-label=\"玫红 #D81B60\" aria-pressed=\"true\" style=\"--swatch-color:#D81B60\"><span></span></button></div>",
+      "css": ".ds-palette{display:grid;grid-template-columns:repeat(13,26px);gap:2px;padding:4px 0}.ds-swatch{display:grid;place-items:center;width:26px;height:26px;min-height:26px;border:0;border-radius:50%;padding:3px;background:transparent;cursor:pointer}.ds-swatch>span{display:block;width:20px;height:20px;border-radius:50%;background:var(--swatch-color)}.ds-swatch:hover{background:var(--hover,#e9eef6)}.ds-swatch[aria-pressed=true]>span{outline:2px solid var(--text,#1f1f1f);outline-offset:2px}.ds-swatch:focus-visible{outline:2px solid var(--focus,#0b57d0);outline-offset:3px}@media(max-width:640px){.ds-palette{grid-template-columns:repeat(6,44px);gap:0}.ds-swatch{width:44px;height:40px;min-height:40px}.ds-swatch>span{width:22px;height:22px}}"
+    },
+    {
+      "name": "待办搜索与新增",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "搜索与加号共用一个无接缝底色，焦点线留在表单内。",
+      "html": "<form class=\"ds-search\"><input aria-label=\"搜索或新增事项\" placeholder=\"搜索或新增事项\"/><button type=\"button\" aria-label=\"新增事项\">+</button></form>",
+      "css": ".ds-search{display:flex;gap:0;align-items:stretch;background:var(--field,#eef2f8);border-radius:18px;padding:0 5px 0 0;overflow:hidden}.ds-search:focus-within{box-shadow:inset 0 0 0 2px var(--focus,#0b57d0)}.ds-search input{font-family:'Segoe UI','Microsoft YaHei',sans-serif;flex:1;min-width:0;min-height:52px;border:0;border-radius:0;background:transparent;outline:none;padding:14px 18px;color:var(--text,#1f1f1f);font-size:14px}.ds-search input:focus{background:transparent;outline:none}.ds-search button{font-family:'Segoe UI','Microsoft YaHei',sans-serif;flex:0 0 44px;min-height:44px;align-self:center;border:0;border-radius:14px;background:transparent;color:var(--accent,#0b57d0);font-size:14px;cursor:pointer}.ds-search button:hover{background:var(--accent-soft,#d3e3fd)}.ds-search button:focus-visible{outline:2px solid var(--focus,#0b57d0);outline-offset:-3px}"
+    },
+    {
+      "name": "日历网格外框",
+      "kind": "custom",
+      "refersTo": "card",
+      "description": "外层裁切圆角，内部滚动轨道保持在圆角以内。",
+      "html": "<div class=\"ds-calendar-frame\"><div class=\"ds-calendar-scroll\"><div class=\"ds-calendar-data\">日历时间网格</div></div></div>",
+      "css": ".ds-calendar-frame{border-radius:28px;overflow:hidden;background:var(--surface,#fff);padding-right:8px;min-width:0;isolation:isolate}.ds-calendar-scroll{border:0;border-radius:0;max-height:200px;overflow:auto;background:var(--surface,#fff);scrollbar-gutter:stable;scrollbar-width:auto;scrollbar-color:auto}.ds-calendar-scroll::-webkit-scrollbar{width:6px;height:6px}.ds-calendar-scroll::-webkit-scrollbar-track{background:transparent;margin:24px 0}.ds-calendar-scroll::-webkit-scrollbar-track:horizontal{margin:0 24px}.ds-calendar-scroll::-webkit-scrollbar-thumb{background:var(--line,#e1e3e1);border-radius:10px}.ds-calendar-scroll::-webkit-scrollbar-thumb:hover{background:var(--muted,#5f6368)}.ds-calendar-scroll::-webkit-scrollbar-corner{background:transparent}.ds-calendar-data{font-family:'Segoe UI','Microsoft YaHei',sans-serif;height:400px;padding:24px;color:var(--text,#1f1f1f);background:repeating-linear-gradient(to bottom,transparent 0,transparent 55px,var(--calendar-line,#e5e7ed) 55px,var(--calendar-line,#e5e7ed) 56px)}@media(max-width:640px){.ds-calendar-frame{border-radius:24px;padding-right:6px}}"
+    }
+  ],
+  "narrative": {
+    "northStar": "柔和圆角的个人日程桌面",
+    "overview": "这是用户指定并已实现的视觉方向。整体使用 P2 背景与白色面板，蓝色承担界面强调色；紫色只保留为合法活动数据色。P2 浅蓝白画布托起白色大圆角区域，控件通过底色、留白和状态色区分。日历参考 Google Calendar 的日期导航、当天蓝色圆标与红色当前时间线。四个业务模块保留各自的数据表达，桌面与手机 Web 使用相同功能和规则。\n\n本文件记录当前 Web 实现。视觉取值以 `src/main.tsx` 最后加载的 `src/soft.css` 为准，基础布局与未覆盖的规则来自 `src/styles.css`。产品事实仍由 `../DESIGN/DESIGN.md` 及其模块文档维护。Windows 桌面 Widget 使用独立样式，本文件不将 Web 外观扩展到它。",
+    "keyCharacteristics": [
+      "大区域使用白色与柔和画布色分层。",
+      "卡片、按钮和字段不画装饰边框。",
+      "日历、时间轮和统计保留有数据意义的线条。",
+      "使用原生 React 控件与共享组件，当前实现未使用 Fluent UI 包。"
+    ],
+    "rules": [
+      {
+        "name": "The Data Color Rule",
+        "body": "保留活动色板的顺序与语义色用途。时间轮文字通过填充色的相对亮度自动选择深色或白色，不能固定成一种文字颜色。",
+        "section": "colors"
+      },
+      {
+        "name": "The No-Line Rule",
+        "body": "卡片、按钮和字段不加装饰描边。日历网格、数据分隔、时间轮刻度及可见焦点保留各自的线条。",
+        "section": "shapes"
+      }
+    ],
+    "dos": [
+      "**Do** 优先复用 `soft.css` 的主题变量，深色模式继续通过同一语义变量工作。",
+      "**Do** 保留日期输入的原生约束、键盘路径与本地时间语义。",
+      "**Do** 共用 24 色与 `ColorPalette`，保留已有自定义颜色。",
+      "**Do** 在手机上保留桌面功能，通过换行、单列与内部滚动适配。",
+      "**Do** 保留有数据意义的线和清晰的焦点轮廓。"
+    ],
+    "donts": [
+      "**Don't** 恢复旧的小圆角、带装饰边框的卡片和字段风格。",
+      "**Don't** 将界面强调色改回紫色；活动色板中的紫色保留原义。",
+      "**Don't** 用固定白字覆盖所有时间轮活动色。",
+      "**Don't** 将活动颜色、当天蓝色和当前时间红色互相替代。",
+      "**Don't** 为静态卡片普遍添加阴影，或增加代码中不存在的动效承诺。",
+      "**Don't** 将本 Web 规范应用到独立 Windows Widget 的外观。"
+    ],
+    "dateNavigation": "`DateNavigation` 将时间轮日界面、时间轮历史月份和日志月度日历统一为“今天/本月、前后箭头、中文日期字段”的紧凑导航。箭头是透明圆形按钮，日期字段不再独立铺白底；日期与月份选择均复用 `DateInput`。时间轮两个视图保持标题、页签和日期栏位置一致，日志月度栏在窄屏换行以保留全部操作。",
+    "menusAndDialogs": "Web Select retains native values and validation, with rounded auto-dismiss popovers, grouped options and keyboard navigation. Dialog closes only when press and release occur outside and saving is idle. Dialog, date and option popover scrolling is inset by 6px; heatmaps and tables use clipped scroll frames.",
+    "journalManagement": "One shared rounded list with 64px rows. Names open editing; trailing ellipsis opens actions. Counters and second-row buttons are omitted in management. Archive toggle and Done share one toolbar. A fine double-line handle appears only for active management, with drag, menu and Alt+Arrow keyboard ordering.",
+    "journalMonthFills": "Monthly cells use full category colors and equal vertical bands. Recorded dates use white numerals without text shadows or circular backing. Empty dates remain neutral; tooltips, drilldown and annual count intensity remain.",
+    "quickActivityControls": "Quick activity buttons restore a visible fine double-line sorting handle with a 32px by 44px target, plus Alt+Arrow keyboard ordering. A handle tap never records. Wheel boundary handles and center dot remain visually absent; previous-segment tinted internal dividers and the original outer border remain.",
+    "activityTypography": "Wheel labels use weight 700, 16 SVG units and 35% corresponding category color plus 65% white. Quick activity labels use the original category color, weight 700, desktop 16px and mobile 15px. No text shadows.",
+    "compactMobileHeader": "Mobile omits the standalone brand header and uses 24px top padding plus safe area. Logout is available at the top right of Settings. Timewheel tabs share a row with Today or This month; previous/next arrows and the date occupy the next row. Day and History share grid placement; desktop retains its existing layout.",
+    "compactActivitySettings": "Activity settings use two columns on desktop and one on mobile, 48px rows, direct name editing, inline add icons and shared ActionMenu for archive/restore. No per-row separators or repeated button groups.",
+    "yearNavigation": "YearNavigation shares Today-style controls for This year, previous/next arrows and direct numeric entry committed on Enter or blur. Years 1-9999 are bounded; API years are padded and week grids use numeric iteration across the upper edge.",
+    "radiusAndSummary": "Semantic radius variables: panel 24px, item 16px, control 14px, menu 20px. Summary cards omit decorative borders. Shorter average explanation retains the API denominator and calculation.",
+    "journalColumnsAndSelection": "Journal cards and management rows use two columns from 1024px and one column below. Filled count circles and weekly recorded dots use the theme accent blue.",
+    "chartAlignment": "History hover background differs from the empty mini-wheel track. This year uses the field surface. Heatmap row titles and legends stick to the left while dates scroll. Wheel labels measure actual SVG glyph bounds, balance clearance from angular sides, compensate baseline and account for the outer arc."
+  }
+}

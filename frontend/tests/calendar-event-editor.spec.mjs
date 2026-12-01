@@ -121,6 +121,8 @@ for (const width of [1440, 390]) for (const host of hosts) {
    await expect(form(page).getByRole('button', { name: '保存中…', exact: true })).toBeDisabled();
    await page.keyboard.press('Escape');
    await expect(form(page)).toBeVisible();
+   await page.mouse.click(2, 2);
+   await expect(form(page)).toBeVisible();
    expect(model.writes).toHaveLength(1);
    failedWrite.resolve();
    await expect(form(page).getByRole('alert')).toContainText('未保存');

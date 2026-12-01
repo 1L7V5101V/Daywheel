@@ -7,8 +7,9 @@ const moduleUrl = source => 'data:text/javascript;base64,' + Buffer.from(ts.tran
 const calendarUrl = moduleUrl(await load('../src/lib/calendar.ts'));
 const { weekGrid, heatLevel, heatColor, monthRange, shiftMonth, selectedDate, dayHref, validDate, hours } = await import(calendarUrl);
 assert.deepEqual(weekGrid('2026-11-01', '2026-11-02'), [[null,null,null,null,null,null,'2026-11-01'],['2026-11-02',null,null,null,null,null,null]]);
-for (const year of [2024, 2025, 2026]) {
- const weeks = weekGrid(`${year}-01-01`, `${year}-12-31`);
+for (const year of [1, 2024, 2025, 2026, 9999]) {
+ const yearKey = String(year).padStart(4, '0');
+ const weeks = weekGrid(`${yearKey}-01-01`, `${yearKey}-12-31`);
  const dates = weeks.flat().filter(Boolean);
  assert.equal(dates.length, year === 2024 ? 366 : 365);
  assert.equal(new Set(dates).size, dates.length);
@@ -43,7 +44,8 @@ for (const [call, params, endpoint] of calls) {
  globalThis.fetch = async (url, options) => { const parsed = new URL(url,'https://daywheel.test'); assert.equal(parsed.pathname,'/api/v1/timewheel/stats/'+endpoint); assert.deepEqual(Object.fromEntries(parsed.searchParams),params); assert.equal(options.method,'GET'); assert.equal(options.credentials,'include'); return Response.json({month:'2026-11'}); };
  assert.deepEqual(await call(),{month:'2026-11'});
 }
-const componentUrl = moduleUrl((await load('../src/components/shared/HeatmapGrid.tsx')).replace("'../../lib/calendar'",JSON.stringify(calendarUrl)).replace("'../../lib/timewheel'",JSON.stringify(timeUrl)));
+const yearNavigationUrl = moduleUrl((await load('../src/components/shared/YearNavigation.tsx')).replace("'react'", JSON.stringify(import.meta.resolve('react'))).replace("'lucide-react'", JSON.stringify(import.meta.resolve('lucide-react'))));
+const componentUrl = moduleUrl((await load('../src/components/shared/HeatmapGrid.tsx')).replace("'./YearNavigation'",JSON.stringify(yearNavigationUrl)).replace("'../../lib/calendar'",JSON.stringify(calendarUrl)).replace("'../../lib/timewheel'",JSON.stringify(timeUrl)));
 const {default:HeatmapGrid} = await import(componentUrl);
 const rows = [{id:'sleep',name:'睡前阅读',color:'#9CB7A0',days:[{date:'2026-11-01',value:1}]},{id:'water',name:'饮水',color:'#A3B8D1',days:[{date:'2026-11-01',value:4}]}];
 const html = renderToStaticMarkup(HeatmapGrid({from:'2026-11-01',to:'2026-11-03',today:'2026-11-02',rows,onSelectDate:()=>{},formatValue:value=>`${value} 次`}));

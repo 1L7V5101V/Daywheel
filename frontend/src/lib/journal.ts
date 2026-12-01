@@ -1,6 +1,6 @@
 import { heatColor, heatLevel, shiftDate, validDate } from './calendar';
 import type { JournalEntries, JournalEntry, JournalSummary } from '../api/journal';
-export const journalColors = ['#A3B8D1', '#9CB7A0', '#B9A6CE', '#D8A5AC', '#D9B58B', '#B6B7BA', '#A6BDB8', '#C3B6A5'];
+export { activityPalette as journalColors } from './palette';
 export const journalEmojis = ['☕', '💧', '🍷', '🩺', '🥛', '📱', '📖', '🍽️', '🌿', '💊', '🏃', '😴'];
 export function journalWeek(date: string): string[] {
  const offset = (new Date(date + 'T12:00:00Z').getUTCDay() + 6) % 7;

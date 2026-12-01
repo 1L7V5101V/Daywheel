@@ -24,8 +24,9 @@ export function weekGrid(from: string, to: string): (string | null)[][] {
  if (!validDate(from) || !validDate(to) || from > to) return [];
  const offset = (new Date(from + 'T12:00:00Z').getUTCDay() + 6) % 7;
  const weeks: (string | null)[][] = [];
- for (let date = shiftDate(from, -offset); date <= to; date = shiftDate(date, 7)) {
-  weeks.push(Array.from({ length: 7 }, (_, i) => { const day = shiftDate(date, i); return day < from || day > to ? null : day; }));
+ const first = Date.parse(from + 'T12:00:00Z'), last = Date.parse(to + 'T12:00:00Z'), dayMs = 86400000;
+ for (let week = first - offset * dayMs; week <= last; week += 7 * dayMs) {
+  weeks.push(Array.from({ length: 7 }, (_, i) => { const day = week + i * dayMs; return day < first || day > last ? null : new Date(day).toISOString().slice(0, 10); }));
  }
  return weeks;
 }
