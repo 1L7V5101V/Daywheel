@@ -14,7 +14,7 @@ def migrated(tmp_path, monkeypatch):
     command.upgrade(config, "head")
     with closing(sqlite3.connect(path)) as connection:
         connection.execute("PRAGMA foreign_keys=ON")
-        assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == ("0003",)
+        assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == ("0004",)
         connection.execute("INSERT INTO users (id, username, password_hash, created_at, updated_at) VALUES ('u', 'admin', 'hash', 1, 1)")
         yield connection
 
@@ -67,10 +67,12 @@ def test_calendar_backfill_from_0001(tmp_path, monkeypatch):
                        [('a','alice','hash'), ('b','bob','hash')])
         db.commit()
     command.upgrade(config, '0002')
+    with closing(sqlite3.connect(path)) as db:
+        assert db.execute('SELECT DISTINCT color, version FROM calendars').fetchall() == [('#A3B8D1', 1)]
     command.upgrade(config, 'head')
     with closing(sqlite3.connect(path)) as db:
         rows = db.execute('SELECT user_id,source_type,name,color,is_primary_local,is_selected,read_only,version FROM calendars ORDER BY user_id').fetchall()
-        assert rows == [(u,'local','个人日程','#A3B8D1',1,1,0,1) for u in ['a','b']]
+        assert rows == [(u,'local','个人日程','#4285F4',1,1,0,2) for u in ['a','b']]
         assert db.execute('SELECT count(DISTINCT id) FROM calendars').fetchone() == (2,)
 
 

@@ -142,11 +142,11 @@ class ImportExportService:
                 unrecorded = flag in ('true', '1')
                 type_id = None
                 if not unrecorded:
-                    CategoryCreate.model_validate(dict(name=row['category'], color='#B6B7BA'))
+                    CategoryCreate.model_validate(dict(name=row['category'], color='#A79B8E'))
                     TypeCreate.model_validate(dict(name=row['activity_type'], category_id='csv'))
                     cat_key = normalized(row['category'])
                     if cat_key not in categories:
-                        cat = metadata(name=row['category'], color='#B6B7BA', sort_order=len(categories), archived_at=None)
+                        cat = metadata(name=row['category'], color='#A79B8E', sort_order=len(categories), archived_at=None)
                         raw['activity_categories'].append(cat)
                         categories[cat_key] = cat['id']
                     type_key = (cat_key, normalized(row['activity_type']))

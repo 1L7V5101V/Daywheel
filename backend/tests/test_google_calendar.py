@@ -153,7 +153,7 @@ def test_oauth_default_primary_upsert_and_committed_broadcast(google):
     assert data['connected_at'] == service.timestamp(NOW)
     primary, secondary = data['calendars']
     assert primary['is_selected'] and primary['is_google_primary']
-    assert not secondary['is_selected'] and secondary['color'] == '#A3B8D1'
+    assert not secondary['is_selected'] and secondary['color'] == '#4285F4'
     assert primary['last_success_at'] == service.timestamp(NOW)
     row, = events(client)
     assert json.loads(row.reminders_json) == [{'minutes_before': 30}]

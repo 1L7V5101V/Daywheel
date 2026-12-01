@@ -54,7 +54,7 @@ def test_seed_calendar_and_settings(logged_in):
     calendars = client.get(BASE+'/calendars').json()
     assert len(calendars) == 1
     row = calendars[0]
-    assert (row['name'], row['color'], row['source_type']) == ('个人日程', '#A3B8D1', 'local')
+    assert (row['name'], row['color'], row['source_type']) == ('个人日程', '#4285F4', 'local')
     assert row['is_primary_local'] is row['is_selected'] is True
     assert row['read_only'] is row['is_google_primary'] is False
     changed = client.patch(BASE+'/calendars/'+row['id'], json=dict(name=' Work ', color='#abcdef', is_selected=False))

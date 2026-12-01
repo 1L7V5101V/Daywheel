@@ -505,7 +505,7 @@ def fetch_oauth_data(snapshot, user_id, settings, states_store, client, code, st
             calendars[item['id']] = calendar
         color = item.get('backgroundColor', '')
         calendar.update(name=item.get('summary') or item['id'], external_summary=item.get('summary', ''),
-            color=color if re.fullmatch(r'#[0-9a-fA-F]{6}', color or '') else '#A3B8D1',
+            color=color if re.fullmatch(r'#[0-9a-fA-F]{6}', color or '') else '#4285F4',
             is_google_primary=int(bool(item.get('primary'))), updated_at=now)
         if not had_selection:
             calendar['is_selected'] = int(item['id'] == primary)
