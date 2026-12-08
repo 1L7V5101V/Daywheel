@@ -4,7 +4,7 @@ import { applied, deferred, desktopDataFixture, until } from './desktop-data-fix
 
 const { http, setApiTransport, resetApiTransport, ApiError } = await load('../src/api/client.ts');
 const queue = await load('../src/desktop/offlineQueue.ts');
-const { createDesktopBridge, installDesktopTransport, normalizeServerUrl, desktopWebsocketUrl } = await load('../src/desktop/desktopBridge.ts');
+const { createDesktopBridge, installDesktopTransport, normalizeServerUrl, desktopWebsocketUrl, desktopWebUrl } = await load('../src/desktop/desktopBridge.ts');
 const { createMemoryStorage, enqueueOfflineIntent, readOfflineQueue, computeOfflineTimewheelPreview, computeOfflineTodoPreview, computeOfflineJournalPreview, replayOfflineQueue, offlineIntentPreview, scopedStorage } = queue;
 let checks = 0;
 async function check(name, test) { await test(); checks++; console.log('PASS: ' + name); }
@@ -42,11 +42,30 @@ await check('Browser and native bridge commands, request envelopes and network e
  assert.equal((await native.apiRequest({ path: '/settings', method: 'GET' })).status, 204);
  assert.deepEqual(calls[0], ['api_request', { request: { path: '/settings', method: 'GET' } }]);
  await native.getDesktopState(); await native.setServerUrl('https://example.com'); await native.setWindowMode('interactive'); await native.setOpacity(.7); await native.setAlwaysOnTop(true); await native.setAutostart(true); await native.openWebUrl('/todo'); await native.startDragging(); await native.wsReconnect(); await native.notifyReminder({ title: '提醒' }); await native.clearSession();
- assert.deepEqual(calls.map(([cmd]) => cmd), ['api_request', 'get_desktop_state', 'set_server_url', 'set_window_mode', 'set_opacity', 'set_always_on_top', 'set_autostart', 'open_web_url', 'start_dragging', 'ws_reconnect', 'notify_reminder', 'clear_session']);
+ assert.deepEqual(calls.map(([cmd]) => cmd), ['api_request', 'get_desktop_state', 'set_server_url', 'set_window_mode', 'set_opacity', 'set_always_on_top', 'set_autostart', 'plugin:opener|open_url', 'start_dragging', 'ws_reconnect', 'notify_reminder', 'clear_session']);
+ assert.deepEqual(calls.find(([cmd]) => cmd === 'plugin:opener|open_url')[1], { url: 'https://example.com/todo', with: null });
  assert.throws(() => normalizeServerUrl('javascript:alert(1)'));
  assert.throws(() => normalizeServerUrl('https://user:pass@example.com'));
  assert.equal(desktopWebsocketUrl('https://example.com/daywheel', 'http://localhost:5174'), 'wss://example.com/daywheel/api/v1/ws');
  assert.equal(desktopWebsocketUrl('', 'http://localhost:5174'), 'ws://localhost:5174/api/v1/ws');
+});
+await check('Web links use the local frontend without changing API routing or deployed base paths', async () => {
+ for (const path of ['/journal', '/todo', '/calendar', '/timewheel', '/']) assert.equal(desktopWebUrl('http://127.0.0.1:8000', 'http://localhost:5173', path), 'http://127.0.0.1:5173' + path);
+ assert.equal(desktopWebUrl('http://127.0.0.1:8000', 'http://127.0.0.1:5174', '/journal'), 'http://127.0.0.1:5174/journal');
+ assert.equal(desktopWebUrl('https://example.com/base/', 'http://localhost:5173', '/journal'), 'https://example.com/base/journal');
+ assert.equal(desktopWebUrl('http://remote.example:8000', 'http://localhost:5173', '/journal'), 'http://remote.example:8000/journal');
+ assert.equal(desktopWebUrl('http://127.0.0.1:8000', 'tauri://localhost', '/journal'), 'http://127.0.0.1:8000/journal');
+ for (const path of ['//evil.com', '/\\evil.com', '/../journal', '/%2e%2e/journal', '/%2f%2fevil.com', '/x#y', '/ x']) assert.equal(desktopWebUrl('https://example.com/base', 'http://localhost:5173', path), 'https://example.com/base/timewheel');
+ const oldWindow = globalThis.window;
+ try {
+  globalThis.window = { location: { origin: 'http://localhost:5173' } };
+  const calls = [], bridge = createDesktopBridge({ storage: createMemoryStorage(), invoke: async (cmd, args) => { calls.push([cmd, args]); return null; } });
+  await bridge.setServerUrl('http://127.0.0.1:8000');
+  await bridge.openWebUrl('/journal');
+  await bridge.apiRequest({ path: '/settings', method: 'GET' }).catch(() => {});
+  assert.deepEqual(calls.find(([cmd]) => cmd === 'plugin:opener|open_url')[1], { url: 'http://127.0.0.1:5173/journal', with: null });
+  assert.equal((await bridge.getDesktopState()).serverUrl, 'http://127.0.0.1:8000');
+ } finally { if (oldWindow === undefined) delete globalThis.window; else globalThis.window = oldWindow; }
 });
 await check('Persistent allowlisted intents have unique IDs and monotonic client_seq across reload/replay', async () => {
  const storage = createMemoryStorage();

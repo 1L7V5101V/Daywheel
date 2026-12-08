@@ -62,3 +62,6 @@ pnpm test:desktop
 `src/desktop/offlineIntentSync.ts` 的 `createOfflineIntentSync` 按服务器与账号管理完整同步流程，包括持久队列、预览、500 条分批重放、确认后刷新、并发追加以及身份失效。订阅会启动同步，最后一个订阅取消后，旧请求不能继续写缓存或发送后续请求；再次订阅会读取持久状态并开始新的代次。在线写入确认后，早于该写入的刷新结果会失效，并等待新的权威快照。
 
 `useDesktopData` 只负责 React 订阅、联网状态和时钟传递，日程通知、定时器及手动刷新均使用同一个同步入口。测试复用现有 HTTP transport adapter 和内存 storage adapter，直接通过同步 module 的 interface 验证行为，无需替换 React hooks；实际 React 接线由桌面 Playwright 测试覆盖。
+
+
+悬浮窗内的 Web 跳转在本地开发时会使用当前前端端口。例如客户端加载自 `localhost:5173/desktop.html`、API 地址为 `http://127.0.0.1:8000` 时，日志链接打开 `http://127.0.0.1:5173/journal`，无需更改 API 地址或重新登录。正式部署仍填写同时提供 Web 页面和 `/api/v1` 的站点地址。按钮、页签和状态确认共用 Web 动效，时间轮记录及修改会平滑更新填充。

@@ -46,6 +46,18 @@ export function desktopWebsocketUrl(serverUrl: string, pageOrigin: string): stri
  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
  return url.toString();
 }
+/** Local development serves pages through Vite, while the API may use port 8000. */
+export function desktopWebUrl(serverUrl: string, pageOrigin: string, path: string): string {
+ const safe = path.startsWith('/') && !path.startsWith('//') && !/[\\\s#]/.test(path) && !path.split('?')[0].split('/').some(part => /^(\.|%2e){1,2}$/i.test(part) || /%2f|%5c|%25/i.test(part)) ? path : '/timewheel';
+ const server = normalizeServerUrl(serverUrl || pageOrigin);
+ const base = new URL(server);
+ const local = (url: URL) => ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+ try {
+  const page = new URL(pageOrigin);
+  if (local(base) && base.port === '8000' && base.pathname === '/' && local(page) && ['http:', 'https:'].includes(page.protocol) && page.port !== '8000') { page.hostname = base.hostname; return page.origin + safe; }
+ } catch { /* Packaged native origins use the configured public server. */ }
+ return server + safe;
+}
 export function createDesktopBridge(options: {
  storage?: StorageLike;
  invoke?: Invoke;
@@ -117,9 +129,10 @@ export function createDesktopBridge(options: {
   setAlwaysOnTop: (alwaysOnTop: boolean) => change('set_always_on_top', { alwaysOnTop }, { alwaysOnTop }),
   setAutostart: (autostart: boolean) => change('set_autostart', { autostart }, { autostart }),
   async openWebUrl(path = '/timewheel') {
-   const safe = path.startsWith('/') && !path.startsWith('//') && !path.includes('\\') ? path : '/timewheel';
-   if (invoke) await invoke('open_web_url', { path: safe });
-   else host?.open(state.serverUrl + safe, '_blank', 'noopener,noreferrer');
+   const origin = host?.location.origin ?? state.serverUrl;
+   const url = desktopWebUrl(state.serverUrl, origin, path);
+   if (invoke) await invoke('plugin:opener|open_url', { url, with: null });
+   else host?.open(url, '_blank', 'noopener,noreferrer');
   },
   async startDragging() { if (invoke) await invoke('start_dragging'); },
   // Native hosts expose a work-area viewport with native passthrough outside the card hit areas.
