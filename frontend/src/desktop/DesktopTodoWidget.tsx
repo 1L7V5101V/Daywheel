@@ -17,8 +17,8 @@ export default function DesktopTodoWidget({ todos, offline, busy, onToggle, onAd
   </form>
   {offline && <p className="desktop-hint">当前离线，新增待办需要联网</p>}
   <div className="desktop-list-scroll">
-   {visible.length ? <ul className="desktop-todos">{visible.map(todo => <li key={todo.id} className={todo.completed_at ? 'is-completed' : ''}>
-    <button role="checkbox" aria-checked={!!todo.completed_at} disabled={busy} onClick={() => onToggle(todo)}><i aria-hidden="true">{todo.completed_at && <Check size={12}/>}</i><span>{todo.title}</span><time className="font-mono-time">{formatTodoDate(todo.created_at)}</time></button>
+   {visible.length ? <ul className="desktop-todos">{visible.map((todo, index) => <li key={todo.id} className={todo.completed_at ? 'is-completed' + (index === 0 || !visible[index - 1].completed_at ? ' starts-completed' : '') : ''}>
+    <button role="checkbox" aria-checked={!!todo.completed_at} disabled={busy} onClick={() => onToggle(todo)}><i className="todo-check" aria-hidden="true">{todo.completed_at && <Check size={12}/>}</i><span>{todo.title}</span><time className="font-mono-time">{formatTodoDate(todo.created_at)}</time></button>
    </li>)}</ul> : <p className="desktop-empty">暂时没有待办</p>}
   </div>
   <button className="desktop-web-link" onClick={onOpen}>在 Web 端查看全部<ExternalLink size={13}/></button>

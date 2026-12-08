@@ -13,7 +13,7 @@ export default function DesktopJournalWidget({ items, entries, date, busy, onInc
    const count = entries.find(entry => entry.item_id === item.id && entry.entry_date === date)?.count ?? 0;
    return <li key={item.id} style={{ '--activity-color': item.color } as CSSProperties}>
     <button className="desktop-journal-increment" disabled={busy || count >= 99} aria-label={item.name + ' +1'} onClick={() => onIncrement(item)}><span aria-hidden="true">{item.icon}</span><span>{item.name}</span><small>+1</small></button>
-    <button className={'desktop-journal-count font-mono-time' + (count ? ' has-count' : '')} disabled={busy || !count} aria-label={'清空' + item.name} title="清空今日次数" onClick={() => onClear(item)}>{count}</button>
+    <button className={'desktop-journal-count font-mono-time' + (count ? ' has-count' : '')} disabled={busy || !count} aria-label={'清空' + item.name} title="清空今日次数" onClick={() => onClear(item)}><span key={count}>{count}</span></button>
    </li>;
   })}</ul>{!active.length && <p className="desktop-empty">在 Web 端添加第一个日志项</p>}</div>
   <button className="desktop-web-link" onClick={onOpen}>在 Web 端查看统计<ExternalLink size={13}/></button>

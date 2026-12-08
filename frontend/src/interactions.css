@@ -1,0 +1,75 @@
+/* Shared press feedback and navigation motion for Web and desktop. */
+:root{
+ --motion-press:90ms;
+ --motion-feedback:180ms;
+ --motion-enter:260ms;
+ --motion-exit:140ms;
+ --motion-ease:cubic-bezier(.16,1,.3,1);
+ --motion-spring:cubic-bezier(.22,1.4,.36,1);
+}
+
+/* The indicator moves underneath controls without moving their hit areas. */
+:where(.motion-nav){position:relative}
+.motion-nav{isolation:isolate}
+.motion-nav-indicator{position:absolute;left:0;top:0;pointer-events:none;z-index:-1;transform-origin:0 0;border-radius:inherit;background:var(--surface);visibility:hidden}
+.motion-nav-indicator[data-ready]{visibility:visible}
+.sidebar .motion-nav-indicator,.bottom-nav .motion-nav-indicator{border-radius:18px;background:var(--accent-soft)}
+.timewheel-views .motion-nav-indicator,.journal-views .motion-nav-indicator,.calendar-view-tabs .motion-nav-indicator{border-radius:14px}
+.sidebar .motion-nav[data-motion-ready] a.active,.bottom-nav[data-motion-ready] a.active,
+.timewheel-views[data-motion-ready] a.active,.journal-views[data-motion-ready] a.active,
+.calendar-view-tabs[data-motion-ready] button[aria-pressed=true]{background:transparent}
+.theme-options .motion-nav-indicator{border-radius:14px;background:var(--accent-soft)}
+.theme-options[data-motion-ready] button[aria-pressed=true]{background:transparent}
+#page-content{outline:none;min-width:0}
+.calendar-view-content{min-width:0}
+
+@media(prefers-reduced-motion:no-preference){
+ button{touch-action:manipulation}
+ button:active:not(:disabled){scale:.95;transition-duration:var(--motion-press)}
+ button{transition:background-color var(--motion-feedback),color var(--motion-feedback),box-shadow var(--motion-feedback),scale var(--motion-feedback) var(--motion-spring),transform var(--motion-feedback) var(--motion-ease),opacity var(--motion-feedback) var(--motion-ease)}
+ .todo-row:active:not(:disabled),.journal-card-body:active:not(:disabled){scale:.985}
+ .quick-activity:active:not(:disabled){scale:.96}
+ .sidebar nav a,.bottom-nav a,.timewheel-views a,.journal-views a{transition:scale var(--motion-feedback) var(--motion-spring)}
+ .sidebar nav a:active,.bottom-nav a:active,.timewheel-views a:active,.journal-views a:active{scale:.95}
+ .bottom-nav a.active svg{animation:nav-icon-settle 320ms var(--motion-spring)}
+ .select-field>svg{transition:transform var(--motion-feedback) var(--motion-ease)}
+ .select-field:has(select[aria-expanded=true])>svg{transform:translateY(-50%) rotate(180deg)}
+ .todo-check svg{animation:check-confirm 240ms var(--motion-spring)}
+ .journal-count.filled>span{display:inline-block;animation:count-confirm 260ms var(--motion-spring)}
+ .color-swatch[aria-pressed=true]>span{animation:check-confirm 240ms var(--motion-spring)}
+ .todo-menu{animation:menu-enter var(--motion-feedback) var(--motion-ease);transform-origin:top right}
+ .todo-undo,.reminder-notice{animation:notice-enter var(--motion-enter) var(--motion-ease)}
+ .action-toast:not(.action-toast-delayed){animation:toast-enter var(--motion-enter) var(--motion-ease)}
+ .action-toast-delayed{animation:toast-enter var(--motion-feedback) var(--motion-ease) 250ms both}
+ .action-toast-delayed::before{content:"";display:inline-block;width:12px;height:12px;margin-right:8px;vertical-align:-2px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:processing-turn 700ms linear infinite}
+ dialog[open]{animation:dialog-enter var(--motion-enter) var(--motion-ease)}
+ dialog[open]::backdrop{animation:scrim-enter 200ms var(--motion-ease)}
+ dialog[data-exiting]::backdrop{animation:scrim-exit var(--motion-exit) ease-in forwards}
+ :is(.date-popover,.select-popover,.action-menu){opacity:0;transition:opacity var(--motion-exit) var(--motion-ease),display var(--motion-exit) allow-discrete,overlay var(--motion-exit) allow-discrete}
+ :is(.date-popover,.select-popover,.action-menu):popover-open{opacity:1;transition-duration:var(--motion-feedback)}
+ :is(.date-popover-scroll,.select-options,.action-menu>[role=menu]){transform:translateY(-6px) scale(.98);transform-origin:top;transition:transform var(--motion-exit) var(--motion-ease)}
+ :is(.date-popover,.select-popover,.action-menu):popover-open>:is(.date-popover-scroll,.select-options,[role=menu]){transform:none;transition-duration:var(--motion-enter)}
+ @starting-style{
+  :is(.date-popover,.select-popover,.action-menu):popover-open{opacity:0}
+  :is(.date-popover,.select-popover,.action-menu):popover-open>:is(.date-popover-scroll,.select-options,[role=menu]){transform:translateY(-6px) scale(.98)}
+ }
+}
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+ button:is(.primary,.date-step,.calendar-step,.quick-activity,.action-menu-trigger):hover:not(:disabled){translate:0 -2px;transition:translate var(--motion-feedback) var(--motion-ease),scale var(--motion-feedback) var(--motion-spring)}
+ button:is(.primary,.date-step,.calendar-step,.quick-activity,.action-menu-trigger):active:not(:disabled){translate:0 0}
+}
+@media(pointer:coarse){
+ :root{--motion-enter:210ms;--motion-feedback:150ms}
+ .journal-views a,.calendar-view-tabs button,.color-swatch{min-height:44px}
+ .date-navigation .date-step,.compact-date-navigation .date-step,.calendar-navigation .calendar-step{min-width:44px;min-height:44px}
+}
+@keyframes nav-icon-settle{0%{transform:translateY(2px) scale(.86)}65%{transform:translateY(-2px) scale(1.08)}100%{transform:none}}
+@keyframes check-confirm{0%{transform:scale(.55)}70%{transform:scale(1.15)}100%{transform:scale(1)}}
+@keyframes count-confirm{0%{transform:translateY(6px) scale(.8);opacity:.4}100%{transform:none;opacity:1}}
+@keyframes menu-enter{from{opacity:0;transform:translateY(-6px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes notice-enter{from{opacity:0;translate:0 10px}to{opacity:1;translate:0 0}}
+@keyframes toast-enter{from{opacity:0;translate:0 10px}to{opacity:1;translate:0 0}}
+@keyframes dialog-enter{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes scrim-enter{from{opacity:0}to{opacity:1}}
+@keyframes scrim-exit{from{opacity:1}to{opacity:0}}
+@keyframes processing-turn{to{transform:rotate(360deg)}}

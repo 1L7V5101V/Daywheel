@@ -15,6 +15,9 @@ import DesktopReminderToast from './DesktopReminderToast';
 import { useDesktopData, journalDateAt } from './useDesktopData';
 import { historyActionNotice } from './widgetModel';
 import { deviceTimezone } from '../lib/theme';
+import { useTheme } from '../lib/useTheme';
+import MotionNav from '../components/shared/MotionNav';
+import { useContentMotion } from '../components/shared/motion';
 
 const userKey = (server: string) => `daywheel.desktop.user:${server}`;
 function Dashboard({ bridge, user, state, onState, onLogout, notice, now }: {
@@ -22,11 +25,14 @@ function Dashboard({ bridge, user, state, onState, onLogout, notice, now }: {
 }) {
  const offline = state.connectionStatus === 'offline';
  const [tab, setTab] = useState('时间轮');
+ const panel = useRef<HTMLDivElement>(null);
+ useContentMotion(panel, tab, ['时间轮', '待办', '日志'].indexOf(tab));
  const [settingsOpen, setSettingsOpen] = useState(false);
  const closeSettings = useCallback(() => setSettingsOpen(false), []);
  const [reminders, setReminders] = useState<(Reminder & { key: string })[]>([]);
  const onConnection = useCallback((connected: boolean) => onState(old => ({ ...old, connectionStatus: connected ? 'connected' : 'offline' })), [onState]);
  const data = useDesktopData({ user, serverUrl: state.serverUrl, offline, onConnection, notice, now });
+ useTheme(data.snapshot?.settings.theme ?? 'system');
  const syncRef = useRef(data.sync); syncRef.current = data.sync;
  const open = useCallback((path: string) => { void bridge.openWebUrl(path).catch(error => notice(error.message)); }, [bridge, notice]);
  useEffect(() => {
@@ -48,13 +54,13 @@ function Dashboard({ bridge, user, state, onState, onLogout, notice, now }: {
  const manualSync = async () => { try { await bridge.wsReconnect(); await data.sync(); } catch (error) { notice((error as Error).message); } };
  const snapshot = data.snapshot;
  return <>
-  <div className="desktop-toolbar"><span className={'desktop-connection' + (offline ? ' is-offline' : '')} role="status">{offline ? '离线' : state.connectionStatus === 'connecting' ? '连接中' : '已连接'}</span>
+  <div className="desktop-toolbar"><span className={'desktop-connection' + (offline ? ' is-offline' : state.connectionStatus === 'connecting' ? ' is-connecting' : '')} role="status">{offline ? '离线' : state.connectionStatus === 'connecting' ? '连接中' : '已连接'}</span>
    {data.queue.length > 0 && <span className="desktop-pending" data-testid="pending-count">{data.queue.length} 条待同步</span>}
    <button className="desktop-settings-trigger" aria-label="桌面设置" aria-expanded={settingsOpen} onClick={() => setSettingsOpen(!settingsOpen)}><MoreHorizontal size={19}/></button>
   </div>
   {settingsOpen && <DesktopSettingsPopover bridge={bridge} state={state} onState={next => onState(old => ({ ...next, connectionStatus: old.connectionStatus }))} onSync={() => void manualSync()} onLogout={onLogout} onClose={closeSettings} notice={notice} busy={data.busy}/>}
-  <nav className="desktop-tabs" aria-label="桌面模块" role="tablist">{['时间轮', '待办', '日志'].map(value => <button key={value} role="tab" id={'tab-' + value} aria-controls="desktop-panel" aria-selected={tab === value} tabIndex={tab === value ? 0 : -1} onKeyDown={e => { if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return; e.preventDefault(); const tabs = ['时间轮', '待办', '日志']; const next = tabs[(tabs.indexOf(value) + (e.key === 'ArrowRight' ? 1 : 2)) % 3]; setTab(next); document.getElementById('tab-' + next)?.focus(); }} onClick={() => setTab(value)}>{value}</button>)}</nav>
-  <div id="desktop-panel" className="desktop-panel" role="tabpanel" aria-labelledby={'tab-' + tab}>
+  <MotionNav selected={tab} className="desktop-tabs" aria-label="桌面模块" role="tablist">{['时间轮', '待办', '日志'].map(value => <button key={value} role="tab" id={'tab-' + value} aria-controls="desktop-panel" aria-selected={tab === value} tabIndex={tab === value ? 0 : -1} onKeyDown={e => { if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return; e.preventDefault(); const tabs = ['时间轮', '待办', '日志']; const next = tabs[(tabs.indexOf(value) + (e.key === 'ArrowRight' ? 1 : 2)) % 3]; setTab(next); document.getElementById('tab-' + next)?.focus(); }} onClick={() => setTab(value)}>{value}</button>)}</MotionNav>
+  <div ref={panel} id="desktop-panel" className="desktop-panel" role="tabpanel" aria-labelledby={'tab-' + tab}>
    {!snapshot ? <div className="desktop-empty"><p>{offline ? '当前离线，登录后联网加载一次即可使用离线预览' : '正在读取今日记录…'}</p><button onClick={() => void manualSync()}>重试连接</button></div> : <>
     {tab === '时间轮' && <DesktopWheelWidget snapshot={snapshot.wheel} categories={snapshot.categories} occurrences={snapshot.occurrences} now={now} busy={data.busy} onIntent={data.act} onHistory={history} onOpenCalendar={() => { if (offline) notice('当前离线，查看或编辑日程需要联网'); else open('/calendar'); }} notice={notice}/>}
     {tab === '待办' && <DesktopTodoWidget todos={snapshot.todos} offline={offline} busy={data.busy} onToggle={todo => void data.act(todo.completed_at ? 'todo.uncomplete' : 'todo.complete', { todo_id: todo.id })} onAdd={data.addTodo} onOpen={() => open('/todo')} notice={notice}/>}
@@ -70,6 +76,7 @@ function Dashboard({ bridge, user, state, onState, onLogout, notice, now }: {
 export default function DesktopApp({ bridge }: { bridge: DesktopBridge }) {
  const [state, setState] = useState<DesktopState>({ serverUrl: '', mode: 'interactive', opacity: .88, alwaysOnTop: false, autostart: false, shortcut: 'Ctrl+Shift+D', connectionStatus: 'connecting' });
  const [user, setUser] = useState<User | null>(null);
+ useTheme(user ? undefined : 'system');
  const [ready, setReady] = useState(false);
  const [message, setMessage] = useState('');
  const [faded, setFaded] = useState(false), [temporary, setTemporary] = useState(false);
@@ -127,9 +134,10 @@ export default function DesktopApp({ bridge }: { bridge: DesktopBridge }) {
   })();
  }, [bridge, invalidateSession, notice]);
  const date = new Date(now);
- const dateLabel = `${String(date.getMonth() + 1).padStart(2, '0')}.${String(date.getDate()).padStart(2, '0')} ${date.toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase()}`;
+ const dateLabel = `${String(date.getMonth() + 1).padStart(2, '0')}.${String(date.getDate()).padStart(2, '0')}`;
+ const weekdayLabel = date.toLocaleDateString('zh-CN', { weekday: 'long' });
  return <main className={'desktop-app' + (faded && state.mode === 'display' && !temporary ? ' is-faded' : '') + (temporary ? ' is-temp-interactive' : '')} style={{ '--desktop-opacity': state.opacity } as CSSProperties} data-mode={state.mode}>
-  <header className="desktop-header"><div className="desktop-drag-handle font-mono-time" data-tauri-drag-region={state.mode === 'interactive' ? '' : undefined} onPointerDown={e => { if (state.mode === 'interactive' && e.button === 0) void bridge.startDragging().catch(error => notice(error.message)); }}>{dateLabel}</div></header>
+  <header className="desktop-header"><div className="desktop-drag-handle font-mono-time" data-tauri-drag-region={state.mode === 'interactive' ? '' : undefined} onPointerDown={e => { if (state.mode === 'interactive' && e.button === 0) void bridge.startDragging().catch(error => notice(error.message)); }}><time dateTime={`${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`}><strong>{dateLabel}</strong><span>{weekdayLabel}</span></time></div></header>
   {!ready ? <p className="desktop-empty">正在连接…</p> : user ? <Dashboard key={state.serverUrl + user.id} bridge={bridge} user={user} state={state} onState={setState} onLogout={logout} notice={notice} now={now}/> : <DesktopLoginView bridge={bridge} serverUrl={state.serverUrl} onLogin={value => {
    void bridge.getDesktopState().then(next => { setState({ ...next, connectionStatus: 'connected' }); defaultStorage().setItem(userKey(next.serverUrl), JSON.stringify(value)); setUser(value); setMessage(''); }).catch(error => notice(error.message));
   }}/>

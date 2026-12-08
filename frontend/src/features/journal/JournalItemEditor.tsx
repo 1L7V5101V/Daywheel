@@ -1,17 +1,19 @@
+import { useDialogClose } from '../../components/shared/motion';
 import Dialog from '../../components/shared/Dialog';
 import ColorPalette from '../../components/shared/ColorPalette';
 import { useEffect, useRef, useState } from 'react';
 import { journalApi, type JournalItem } from '../../api/journal';
 import { journalColors, journalEmojis } from '../../lib/journal';
-export default function JournalItemEditor({ item, onClose, onSaved }: { item?: JournalItem; onClose: () => void; onSaved: () => Promise<void> }) {
+export default function JournalItemEditor({ item, onClose: closeImmediately, onSaved }: { item?: JournalItem; onClose: () => void; onSaved: () => Promise<void> }) {
  const dialog = useRef<HTMLDialogElement>(null);
+ const onClose = useDialogClose(dialog, closeImmediately);
  const [name, setName] = useState(item?.name ?? '');
  const [icon, setIcon] = useState(item?.icon ?? '💧');
  const [color, setColor] = useState(item?.color ?? journalColors[0]);
  const [busy, setBusy] = useState(false);
  const [error, setError] = useState('');
  useEffect(() => { dialog.current?.showModal(); }, []);
- return <Dialog onDismiss={onClose} dismissDisabled={busy} ref={dialog} onCancel={event => { if (busy) event.preventDefault(); else onClose(); }} aria-labelledby="journal-editor-title"><form onSubmit={async event => {
+ return <Dialog onDismiss={onClose} dismissDisabled={busy} ref={dialog} onCancel={event => { event.preventDefault(); if (!busy) onClose(); }} aria-labelledby="journal-editor-title"><form onSubmit={async event => {
   event.preventDefault(); if (busy) return; setBusy(true); setError('');
   try { const body = { name: name.trim(), icon: icon.trim(), color }; if (item) await journalApi.patch(item.id, body); else await journalApi.create(body); await onSaved(); onClose(); }
   catch (error) { setError(error instanceof Error ? error.message : '未保存，请重试'); } finally { setBusy(false); }

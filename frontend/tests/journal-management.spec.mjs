@@ -52,6 +52,8 @@ for (const width of [1440, 390]) {
    await row.getByRole('button', { name: '更多操作 咖啡因 100 毫克', exact: true }).click();
    await menu.getByRole('menuitem', { name: '下移', exact: true }).click();
    await expect.poll(() => orders.at(-1)).toEqual(['1', '0', '2']);
+   await expect.poll(() => page.locator('[data-journal-id]').evaluateAll(rows => rows.map(row => row.dataset.journalId))).toEqual(['1', '0', '2']);
+   await expect(page.getByRole('button', { name: '拖动排序 饮水 500 毫升', exact: true })).toBeEnabled();
    const source = await page.getByRole('button', { name: '拖动排序 饮水 500 毫升', exact: true }).boundingBox(), target = await page.locator('[data-journal-id="2"]').boundingBox();
    await page.mouse.move(source.x + source.width / 2, source.y + source.height / 2); await page.mouse.down();
    await page.mouse.move(target.x + 70, target.y + target.height / 2, { steps: 8 }); await page.mouse.up();

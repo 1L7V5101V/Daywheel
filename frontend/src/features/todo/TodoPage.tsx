@@ -94,7 +94,7 @@ export default function TodoPage() {
  }
  const undo = latestUndo(stack, now);
  const visible = sortTodos(todos).filter(todo => !searching || matchesTodo(todo, query));
- return <section className="module-page todo-page"><h1>待办</h1>
+ return <section className="module-page todo-page"><header className="todo-page-heading"><h1>待办</h1><p className="todo-pending-count" aria-live="polite">{ready ? `${todos.filter(todo => !todo.completed_at).length} 项待完成` : '正在读取…'}</p></header>
   <form className="todo-search" onSubmit={event => { event.preventDefault(); void act('create'); }}>
    <label className="sr-only" htmlFor="todo-search">搜索或新增待办</label>
    <input id="todo-search" value={query} maxLength={200} placeholder="搜索或新增待办" onChange={event => setQuery(event.target.value)} autoComplete="off" />
@@ -103,7 +103,8 @@ export default function TodoPage() {
   {!ready && !error && <p role="status" className="muted">正在加载待办…</p>}
   {error && <LoadError error={error} retry={() => void load(!ready)} />}
   <ul className="todo-list" aria-label="待办事项" aria-busy={busy}>
-   {visible.map(todo => <li key={todo.id} className="todo-item">
+   {visible.map((todo, index) => <li key={todo.id} className={'todo-item' + (todo.completed_at && (index === 0 || !visible[index - 1].completed_at) ? ' starts-completed' : '')}>
+    {todo.completed_at && (index === 0 || !visible[index - 1].completed_at) && <h2 className="todo-group-heading">已完成</h2>}
     {editing === todo.id ? <form className="todo-edit" onSubmit={event => { event.preventDefault(); void act('rename', todo); }} onKeyDown={event => { if (event.key === 'Escape' && !busy) setEditing(null); }}>
      <label className="sr-only" htmlFor={'edit-' + todo.id}>编辑待办标题</label><input id={'edit-' + todo.id} autoFocus maxLength={200} value={draft} onChange={event => setDraft(event.target.value)} disabled={busy} />
      <button type="submit" disabled={busy || !draft.trim()}>保存</button><button type="button" disabled={busy} onClick={() => setEditing(null)}>取消</button>
@@ -125,7 +126,7 @@ function TodoRow({ todo, busy, toggle, openMenu }: { todo: TodoResponse; busy: b
  const suppressed = useRef(false);
  const cancel = () => { if (timer.current) clearTimeout(timer.current); timer.current = null; };
  useEffect(() => cancel, []);
- return <button id={'todo-' + todo.id} type="button" className={'todo-row' + (todo.completed_at ? ' is-completed' : '')} disabled={busy} aria-label={`${todo.title}，${todo.completed_at ? '取消完成' : '标记完成'}`} aria-haspopup="true"
+ return <button id={'todo-' + todo.id} type="button" className={'todo-row' + (todo.completed_at ? ' is-completed' : '')} disabled={busy} aria-pressed={!!todo.completed_at} aria-label={`${todo.title}，${todo.completed_at ? '取消完成' : '标记完成'}`} aria-haspopup="true"
   onClick={() => { if (!suppressed.current) toggle(); suppressed.current = false; }}
   onContextMenu={event => { event.preventDefault(); cancel(); suppressed.current = true; openMenu(); }}
   onKeyDown={event => { if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) { event.preventDefault(); cancel(); openMenu(); } else if (event.key === 'Enter' || event.key === ' ') suppressed.current = false; }}

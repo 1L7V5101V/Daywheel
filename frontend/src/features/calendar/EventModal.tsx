@@ -1,3 +1,4 @@
+import { useDialogClose } from '../../components/shared/motion';
 import Dialog from '../../components/shared/Dialog';
 import Select from '../../components/shared/Select';
 import ColorPalette from '../../components/shared/ColorPalette';
@@ -11,27 +12,28 @@ import { localInput, toWholeSecondIso } from '../../lib/timewheel';
 export type EventScope = 'single' | 'this_and_following';
 export type EventPrefill = Pick<CalendarEventCreateInput, 'is_all_day' | 'start_at' | 'end_at' | 'start_date' | 'end_date'>;
 
-export function CalendarDialog({ title, onClose, busy = false, children }: { title: string; onClose: () => void; busy?: boolean; children: ReactNode }) {
+export function CalendarDialog({ title, onClose: closeImmediately, busy = false, children }: { title: string; onClose: () => void; busy?: boolean; children: ReactNode | ((dismiss: () => void) => ReactNode) }) {
  const ref = useRef<HTMLDialogElement>(null), titleId = useId();
+ const onClose = useDialogClose(ref, closeImmediately);
  useEffect(() => {
   const previous = document.activeElement, dialog = ref.current;
   dialog?.showModal();
   return () => { dialog?.close(); if (previous instanceof HTMLElement && previous.isConnected) previous.focus(); };
  }, []);
  return <Dialog onDismiss={onClose} dismissDisabled={busy} className="calendar-dialog" ref={ref} aria-labelledby={titleId} aria-busy={busy} onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
-  <h2 id={titleId}>{title}</h2>{children}
+  <h2 id={titleId}>{title}</h2>{typeof children === 'function' ? children(onClose) : children}
  </Dialog>;
 }
 
 export function RecurrenceScopeDialog({ item, action, busy, failure, onChoose, onClose }: {
  item: CalendarOccurrence; action: string; busy?: boolean; failure?: string; onChoose: (scope: EventScope) => void; onClose: () => void;
 }) {
- return <CalendarDialog title={`${action}重复日程`} onClose={onClose} busy={busy}>
+ return <CalendarDialog title={`${action}重复日程`} onClose={onClose} busy={busy}>{dismiss => <>
   <p>{item.title}<br/><time dateTime={item.occurrence_date}>{item.occurrence_date}</time> · 请选择{action}范围</p>
   <p className="muted">仅此次只影响选中的场次。此次及以后会同时调整后续日程，之前的日程保留。</p>
   {failure && <p role="alert" className="feedback error">{failure}</p>}
-  <div className="actions"><button disabled={busy} onClick={() => onChoose('single')}>仅此次</button><button disabled={busy} onClick={() => onChoose('this_and_following')}>此次及以后</button><button disabled={busy} onClick={onClose}>取消</button></div>
- </CalendarDialog>;
+  <div className="actions"><button disabled={busy} onClick={() => onChoose('single')}>仅此次</button><button disabled={busy} onClick={() => onChoose('this_and_following')}>此次及以后</button><button disabled={busy} onClick={dismiss}>取消</button></div>
+ </>}</CalendarDialog>;
 }
 
 function remindersText(reminders: ReminderSpec[]): string {
@@ -41,14 +43,14 @@ function remindersText(reminders: ReminderSpec[]): string {
 export function ReadOnlyDetailModal({ item, onClose }: { item: CalendarOccurrence; onClose: () => void }) {
  const safeLink = (() => { try { const url = new URL(item.external_html_link ?? ''); return ['https:', 'http:'].includes(url.protocol) ? url.href : undefined; } catch { return undefined; } })();
  const dateTime = (value: string | null) => value ? new Date(value).toLocaleString('zh-CN', { hourCycle: 'h23' }) : '';
- return <CalendarDialog title={item.title} onClose={onClose}>
+ return <CalendarDialog title={item.title} onClose={onClose}>{dismiss => <>
   <dl className="calendar-details"><dt>时间</dt><dd>{item.is_all_day ? `${item.start_date} 至 ${item.end_date}（全天，含结束当天）` : `${dateTime(item.start_at)} 至 ${dateTime(item.end_at)}（${Intl.DateTimeFormat().resolvedOptions().timeZone}）`}</dd>
    <dt>日历来源</dt><dd>{item.calendar_name} · 只读</dd><dt>地点</dt><dd>{item.location || '未填写'}</dd>
    <dt>描述</dt><dd>{item.description || '未填写'}</dd><dt>提醒</dt><dd>{remindersText(item.reminders)}</dd>
   </dl>
   <p>Google Calendar 单向同步的日程为只读。请在 Google Calendar 编辑、改期或删除，后续同步会更新此处。</p>
-  <div className="actions">{safeLink && <a className="calendar-external" href={safeLink} target="_blank" rel="noopener noreferrer">在 Google Calendar 打开</a>}<button onClick={onClose}>关闭</button></div>
- </CalendarDialog>;
+  <div className="actions">{safeLink && <a className="calendar-external" href={safeLink} target="_blank" rel="noopener noreferrer">在 Google Calendar 打开</a>}<button onClick={dismiss}>关闭</button></div>
+ </>}</CalendarDialog>;
 }
 
 function defaultReminders(allDay: boolean, timezone: string): ReminderSpec[] {
@@ -100,7 +102,7 @@ export default function EventModal({ item, scope, prefill, sources, busy, failur
   onSave(patch, recurrenceModified, recurrenceEndModified);
  }
  function changeReminder(index: number, reminder: ReminderSpec) { setReminders(current => current.map((value, i) => i === index ? reminder : value)); }
- return <CalendarDialog title={item ? `编辑日程${scope === 'single' ? ' · 仅此次' : scope ? ' · 此次及以后' : ''}` : '新建日程'} onClose={onClose} busy={busy}>
+ return <CalendarDialog title={item ? `编辑日程${scope === 'single' ? ' · 仅此次' : scope ? ' · 此次及以后' : ''}` : '新建日程'} onClose={onClose} busy={busy}>{dismiss => <>
   {detail.error && <LoadError error={detail.error} retry={() => void detail.refetch()}/>}
   {!!item && detail.isPending && <p role="status">正在读取日程…</p>}
   {(validation || failure) && <p role="alert" className="feedback error">{validation || failure}</p>}
@@ -125,7 +127,7 @@ export default function EventModal({ item, scope, prefill, sources, busy, failur
      {scope === 'this_and_following' && !recurrenceEndModified && <p className="muted">未修改结束条件时，自动沿用原系列剩余次数或截止日期。</p>}</>}
    </fieldset>}
    <label>地点（选填）<input name="location" defaultValue={item?.location ?? ''}/></label><label>描述（选填）<textarea name="description" rows={3} defaultValue={item?.description ?? ''}/></label>
-   <div className="actions"><button type="submit" className="primary" disabled={locked || (!item && !writable.length)}>{busy ? '保存中…' : '保存日程'}</button><button type="button" disabled={busy} onClick={onClose}>取消</button>{item && <button type="button" className="danger" onClick={() => onDelete(item)}>删除日程</button>}</div>
+   <div className="actions"><button type="submit" className="primary" disabled={locked || (!item && !writable.length)}>{busy ? '保存中…' : '保存日程'}</button><button type="button" disabled={busy} onClick={dismiss}>取消</button>{item && <button type="button" className="danger" onClick={() => onDelete(item)}>删除日程</button>}</div>
   </fieldset></form>
- </CalendarDialog>;
+ </>}</CalendarDialog>;
 }

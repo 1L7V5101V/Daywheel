@@ -52,7 +52,7 @@ assert.ok(todoHtml.includes('当前离线，新增待办需要联网'));
 assert.match(todoHtml, /aria-label="新增待办"[^>]*disabled=""/);
 const { default: JournalWidget } = await load('../src/desktop/DesktopJournalWidget.tsx');
 const journalHtml = renderToStaticMarkup(createElement(JournalWidget, { items: [{ id: 'a', name: '喝水', archived_at: null, color: '#A3B8D1', display_order: 0 }, { id: 'b', name: '归档项目', archived_at: '2026-11-01', display_order: 1 }], entries: [{ item_id: 'a', entry_date: day, count: 2 }], date: day, busy: false, onIncrement() {}, onClear() {}, onOpen() {} }));
-assert.ok(journalHtml.includes('aria-label="喝水 +1"')); assert.match(journalHtml, /aria-label="清空喝水"[^>]*>2<\/button>/); assert.ok(!journalHtml.includes('归档项目'));
+assert.ok(journalHtml.includes('aria-label="喝水 +1"')); assert.match(journalHtml, /aria-label="清空喝水"[^>]*><span>2<\/span><\/button>/); assert.ok(!journalHtml.includes('归档项目'));
 console.log('PASS: actual todo and journal component markup, completed cap, offline quick-add guard and active counts.');
 
 const { default: WheelWidget } = await load('../src/desktop/DesktopWheelWidget.tsx');

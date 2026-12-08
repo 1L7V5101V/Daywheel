@@ -117,10 +117,10 @@ export function useCalendarEventEditor({ sources, disabled = false }: { sources:
   {editor && <EventModal key={editor.item ? occurrenceKey(editor.item) + ':' + (editor.scope ?? '') : 'create'} {...editor} sources={sources} busy={busy} failure={failure} onSave={save} onDelete={requestDelete} onClose={closeEditor}/>}
   {detail && <ReadOnlyDetailModal item={detail} onClose={() => setDetail(null)}/>}
   {scopeAction && <RecurrenceScopeDialog item={scopeAction.item} action={{ edit: '编辑', drop: '改期', delete: '删除' }[scopeAction.kind]} busy={busy} failure={failure} onChoose={chooseScope} onClose={cancelScope}/>}
-  {deleting && <CalendarDialog title="删除日程" busy={busy} onClose={closeDelete}>
+  {deleting && <CalendarDialog title="删除日程" busy={busy} onClose={closeDelete}>{dismiss => <>
    <p>确认删除「{deleting.title}」？</p>{failure && <p role="alert" className="feedback error">{failure}</p>}
-   <div className="actions"><button className="danger" disabled={busy} onClick={() => remove(deleting)}>确认删除</button><button disabled={busy} onClick={closeDelete}>取消</button></div>
-  </CalendarDialog>}
+   <div className="actions"><button className="danger" disabled={busy} onClick={() => remove(deleting)}>确认删除</button><button disabled={busy} onClick={dismiss}>取消</button></div>
+  </>}</CalendarDialog>}
  </>;
  return { open, create, reschedule, preview, canCreate, busy, locked, feedback, dialogs };
 }

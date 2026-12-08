@@ -14,6 +14,8 @@ for (const viewport of [
     const context = await browser.newContext({
       viewport,
       timezoneId: "Asia/Hong_Kong",
+      // Measure layout independently of press/route transforms; motion has its own suite.
+      reducedMotion: "reduce",
     });
     const page = await context.newPage();
     await page.clock.setFixedTime(new Date("2026-11-29T04:00:00Z"));

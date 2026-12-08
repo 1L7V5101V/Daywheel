@@ -1,3 +1,4 @@
+import { useDialogClose } from '../../components/shared/motion';
 import ActionMenu from '../../components/shared/ActionMenu';
 import { Archive, ArchiveRestore, Pencil, Plus } from 'lucide-react';
 import Dialog from '../../components/shared/Dialog';
@@ -17,23 +18,21 @@ type Edit = {
     item?: ActivityType;
     categoryId?: string;
 };
-function Editor({ edit, data, onClose, onSaved }: {
+function Editor({ edit, data, onClose: closeImmediately, onSaved }: {
     edit: Edit;
     data: Categories;
     onClose: () => void;
     onSaved: () => Promise<void>;
 }) {
     const ref = useRef<HTMLDialogElement>(null);
+    const onClose = useDialogClose(ref, closeImmediately);
     const [name, setName] = useState(edit.item?.name ?? '');
     const [color, setColor] = useState(edit.kind === 'category' ? edit.item?.color ?? defaultColor : defaultColor);
     const [category, setCategory] = useState(edit.kind === 'type' ? edit.item?.category_id ?? edit.categoryId ?? '' : '');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     useEffect(() => { ref.current?.showModal(); }, []);
-    return <Dialog onDismiss={onClose} dismissDisabled={busy} ref={ref} aria-labelledby="classification-title" onCancel={e => { if (busy)
-        e.preventDefault();
-    else
-        onClose(); }}><h2 id="classification-title">{edit.item ? '编辑' : '新增'}{edit.kind === 'category' ? '大类' : '活动'}</h2><form onSubmit={e => { e.preventDefault(); if (busy)
+    return <Dialog onDismiss={onClose} dismissDisabled={busy} ref={ref} aria-labelledby="classification-title" onCancel={e => { e.preventDefault(); if (!busy) onClose(); }}><h2 id="classification-title">{edit.item ? '编辑' : '新增'}{edit.kind === 'category' ? '大类' : '活动'}</h2><form onSubmit={e => { e.preventDefault(); if (busy)
         return; setBusy(true); setError(''); void (async () => { try {
         if (edit.kind === 'category') {
             if (edit.item)
@@ -81,7 +80,7 @@ export default function CategoriesPanel() {
         lock.current = false;
         setBusy(false);
     } }
-    return <section className="settings-panel classification-panel">
+    return <section id="settings-activities" className="settings-panel classification-panel" tabIndex={-1}>
       <div className="panel-heading"><h2>时间轮活动</h2></div>
       <div className="panel-body">
         <div className="classification-toolbar"><button disabled={busy} onClick={() => setEdit({ kind: 'category' })}><Plus size={17}/>新增大类</button><label className="check"><input type="checkbox" checked={archived} onChange={e => setArchived(e.target.checked)}/>显示归档</label></div>

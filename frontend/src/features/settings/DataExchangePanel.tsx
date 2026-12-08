@@ -24,7 +24,7 @@ export default function DataExchangePanel() {
   if (from && to && from > to) throw new Error('开始日期不能晚于结束日期。');
   await downloadExport(kind, { from, to }, exportModule);
  }
- return <section className="settings-panel">
+ return <section id="settings-data" className="settings-panel" tabIndex={-1}>
   <div className="panel-heading"><h2>数据导入导出</h2><p>使用 JSON 交换完整数据，用 CSV 交换单个模块的记录，或用 ICS 导出日历。</p></div>
   <div className="panel-body">
    <fieldset disabled={action.busy}><h3>导出数据</h3>

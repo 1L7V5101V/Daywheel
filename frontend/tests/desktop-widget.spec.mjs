@@ -9,7 +9,7 @@ async function fixture(browser, { totp = false, initialized = true } = {}) {
  const page = await context.newPage();
  await page.clock.setFixedTime(new Date(now));
  const errors = []; page.on('pageerror', error => errors.push(error.message));
- const state = { authenticated: false, down: false, failAfterReplay: false, eventMode: 'soon', totp, initialized, replayCalls: 0, replayed: [], quickCalls: 0, snoozed: [], replayGate: null, replayFinished: 0 };
+ const state = { authenticated: false, down: false, failAfterReplay: false, eventMode: 'soon', totp, initialized, replayCalls: 0, replayed: [], quickCalls: 0, editCalls: 0, snoozed: [], replayGate: null, replayFinished: 0 };
  const types = Array.from({ length: 16 }, (_, index) => ({ id: 'a' + index, name: ['科研', '阅读', '吃饭', '睡觉'][index] ?? '活动 ' + index, category_id: 'c', category_sort_order: 0, display_order: index, archived_at: null, archived_with_category: false }));
  const categories = { categories: [{ id: 'c', name: '日常', color: '#9CB7A0', sort_order: 0, archived_at: null, types }], display_order: types };
  const settings = { user_id: 'u', primary_timezone: 'Asia/Hong_Kong', theme: 'light', version: 1, updated_at: iso(-100), first_record_start_at: iso(-240), timewheel_reminder_enabled: 0, timewheel_reminder_interval_min: 60, dnd_enabled: 0, dnd_start_hhmm: '23:00', dnd_end_hhmm: '07:00', journal_reminder_enabled: 0, journal_reminder_time_hhmm: '21:00' };
@@ -20,8 +20,8 @@ async function fixture(browser, { totp = false, initialized = true } = {}) {
  let journalCount = 1;
  const entry = () => ({ id: 'j', user_id: 'u', item_id: 'water', entry_date: day, count: journalCount, created_at: iso(-500), updated_at: iso(0), version: 1 });
  const event = (id, start, end, extra = {}) => ({ id, event_id: id, master_id: null, occurrence_date: day, is_recurring: false, is_exception: false, read_only: false, calendar_id: 'c', calendar_name: '个人', calendar_source_type: 'local', color: '#D8A5AC', title: id, description: '', location: '', is_all_day: false, start_at: iso(start), end_at: iso(end), start_date: null, end_date: null, event_timezone: 'Asia/Hong_Kong', recurrence: null, reminders: [], display_from_at: null, display_from_date: null, external_html_link: null, version: 1, ...extra });
- await page.routeWebSocket('**/api/v1/ws', socket => { socket.onMessage(message => { if (JSON.parse(message).type === 'ping') socket.send(JSON.stringify({ type: 'pong' })); }); });
- await page.route('**/api/v1/**', async route => {
+ await context.routeWebSocket('**/api/v1/ws', socket => { socket.onMessage(message => { if (JSON.parse(message).type === 'ping') socket.send(JSON.stringify({ type: 'pong' })); }); });
+ await context.route('**/api/v1/**', async route => {
   if (state.down) { await route.abort('internetdisconnected'); return; }
   const request = route.request(), url = new URL(request.url()), path = url.pathname.slice('/api/v1'.length), method = request.method();
   const json = value => route.fulfill({ json: value });
@@ -39,6 +39,9 @@ async function fixture(browser, { totp = false, initialized = true } = {}) {
   if (path === '/timewheel/records/quick') { state.quickCalls++; const body = request.postDataJSON(); const r = { ...records[0], id: 'quick', activity_type_id: body.activity_type_id, start_at: records.at(-1).end_at, end_at: iso(0) }; records.push(r); return json(r); }
   if (path === '/timewheel/records/backfill') { const body = request.postDataJSON(); const r = { ...records[0], id: 'backfill', ...body, start_at: records.at(-1).end_at }; records.push(r); return json(r); }
   if (path === '/timewheel/records/mark-unrecorded') return json([]);
+  if (path === '/timewheel/records/r' && method === 'PATCH') { state.editCalls++; Object.assign(records[0], request.postDataJSON()); return json(records[0]); }
+  if (path === '/calendar/calendars') return json([]);
+  if (path === '/calendar/comparison') return json({ from_date: day, to_date: day, tz: settings.primary_timezone, server_now: iso(0), summary: { planned_seconds: 0, actual_recorded_seconds: 3600, overlap_recorded_seconds: 0, unplanned_actual_seconds: 3600, coverage_ratio: null }, days: [{ date: day, all_day_events: [], timed_items: [] }] });
   if (path === '/todos' && method === 'GET') return json({ incomplete: todos.filter(todo => !todo.completed_at), completed: todos.filter(todo => todo.completed_at), completed_total: 5, has_more_completed: false });
   if (path === '/todos' && method === 'POST') { const item = { ...todo('new', false), title: request.postDataJSON().title }; todos.push(item); return json(item); }
   if (/^\/todos\/[^/]+\/(complete|uncomplete)$/.test(path)) { const id = path.split('/')[2], item = todos.find(todo => todo.id === id); item.completed_at = path.endsWith('/uncomplete') ? null : iso(0); return json(item); }
@@ -79,7 +82,189 @@ async function fixture(browser, { totp = false, initialized = true } = {}) {
   await page.getByLabel('记住此设备').check();
   await page.getByRole('button', { name: '登录', exact: true }).click();
  };
- return { context, page, state, errors, login, emit, refresh };
+ return { context, page, state, errors, login, emit, refresh, settings, todos };
+}
+
+for (const reducedMotion of ['no-preference', 'reduce']) {
+ test(`desktop press, sliding tabs, confirmation and wheel fill respect ${reducedMotion}`, async ({ browser }) => {
+  const { context, page, state, errors, login } = await fixture(browser);
+  const watch = async (targetPage, selector) => targetPage.evaluate(selector => {
+   window.motionSamples = { animated: false, filling: false, paths: [] };
+   const end = performance.now() + 1600;
+   const sample = () => {
+    const element = document.querySelector(selector);
+    if (element) {
+     window.motionSamples.animated ||= element.getAnimations({ subtree: true }).length > 0;
+     window.motionSamples.filling ||= element.hasAttribute('data-wheel-filling');
+     const d = element.getAttribute('d');
+     if (d && !window.motionSamples.paths.includes(d)) window.motionSamples.paths.push(d);
+    }
+    if (performance.now() < end) requestAnimationFrame(sample);
+   };
+   requestAnimationFrame(sample);
+  }, selector);
+  const sampled = async (targetPage, field) => {
+   if (reducedMotion === 'no-preference') await expect.poll(() => targetPage.evaluate(field => field === 'paths' ? window.motionSamples.paths.length : Number(window.motionSamples[field]), field)).toBeGreaterThan(field === 'paths' ? 1 : 0);
+   else expect(await targetPage.evaluate(field => window.motionSamples[field], field)).toBe(field === 'paths' ? [] : false);
+  };
+  const settled = targetPage => targetPage.evaluate(() => Promise.all(document.getAnimations().filter(animation => animation.effect?.getComputedTiming().iterations !== Infinity).map(animation => animation.finished.catch(() => {}))));
+  try {
+   await page.emulateMedia({ reducedMotion });
+   await login(); await expect(page.locator('.timewheel-svg')).toBeVisible();
+   await watch(page, '.desktop-tabs .motion-nav-indicator');
+   await page.getByRole('tab', { name: '待办', exact: true }).click();
+   await sampled(page, 'animated'); await settled(page);
+   const nav = page.getByRole('tablist', { name: '桌面模块' });
+   expect(await nav.evaluate(element => {
+    const selected = element.querySelector('[aria-selected=true]').getBoundingClientRect(), plate = element.querySelector('.motion-nav-indicator').getBoundingClientRect();
+    return Math.max(Math.abs(selected.left - plate.left), Math.abs(selected.width - plate.width));
+   })).toBeLessThan(1);
+   // Completion remains a single write, and the check confirms the saved result.
+   await watch(page, '.desktop-todos');
+   await page.getByRole('checkbox', { name: /待办 1/ }).click();
+   await expect(page.getByRole('checkbox', { name: /待办 1/ })).toBeChecked();
+   await sampled(page, 'animated');
+   await page.getByRole('tab', { name: '日志', exact: true }).click(); await settled(page);
+   await watch(page, '.desktop-journal-count');
+   await page.getByRole('button', { name: '喝水 +1' }).click();
+   await expect(page.getByRole('button', { name: '清空喝水' })).toHaveText('2');
+   await sampled(page, 'animated');
+   await page.getByRole('tab', { name: '时间轮', exact: true }).click(); await settled(page);
+   const quick = page.getByRole('button', { name: '科研', exact: true });
+   await quick.hover(); await page.mouse.down();
+   if (reducedMotion === 'no-preference') await expect.poll(() => quick.evaluate(element => Number(getComputedStyle(element).scale))).toBeLessThan(1);
+   else await expect(quick).toHaveCSS('scale', 'none');
+   await watch(page, '[data-wheel-record="quick"]');
+   await page.mouse.up();
+   await expect.poll(() => state.quickCalls).toBe(1);
+   if (reducedMotion === 'no-preference') { await sampled(page, 'filling'); await sampled(page, 'paths'); }
+   else expect(await page.locator('[data-wheel-filling]').count()).toBe(0);
+   await expect(page.locator('[data-wheel-filling]')).toHaveCount(0);
+   // The same SVG also animates a real Web record edit after server confirmation.
+   const web = await context.newPage(); web.on('pageerror', error => errors.push(error.message));
+   await web.clock.setFixedTime(new Date(now));
+   await web.emulateMedia({ reducedMotion }); await web.setViewportSize({ width: 1440, height: 1000 });
+   await web.goto(origin + '/timewheel?date=' + day);
+   const record = web.locator('[data-wheel-record="r"]');
+   await expect(record).toBeVisible(); await record.click();
+   await expect(web.getByRole('dialog', { name: '编辑记录' })).toBeVisible();
+   await web.getByLabel('结束日期与时间', { exact: true }).fill(day + 'T08:30:00');
+   await watch(web, '[data-wheel-record="r"]');
+   await web.getByRole('button', { name: '保存', exact: true }).click();
+   await expect.poll(() => state.editCalls).toBe(1);
+   if (reducedMotion === 'no-preference') { await sampled(web, 'filling'); await sampled(web, 'paths'); }
+   await expect(web.locator('[data-wheel-filling]')).toHaveCount(0);
+   await expect(record).toHaveAttribute('data-wheel-end', String(8.5 / 24 * Math.PI * 2));
+   await expect(web.getByRole('dialog')).toHaveCount(0);
+   // A runtime preference change completes a partially rendered sector immediately.
+   if (reducedMotion === 'no-preference') {
+    await web.evaluate(() => fetch('/api/v1/timewheel/records/r', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ end_at: '2026-11-30T00:45:00Z' }) }));
+    await page.bringToFront();
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('daywheel://realtime', { detail: { type: 'sync.changed', module: 'timewheel' } })));
+    await expect(page.locator('[data-wheel-record="r"][data-wheel-filling]')).toHaveCount(1);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBe(0);
+    await expect(page.locator('[data-wheel-filling]')).toHaveCount(0);
+   }
+   expect(errors).toEqual([]);
+  } finally { await context.close(); }
+ });
+}
+
+for (const viewport of [{ width: 340, height: 540 }, { width: 420, height: 700 }]) {
+ test(`desktop components share Web light/dark colors and rounded controls at ${viewport.width}px`, async ({ browser }) => {
+  const { context, page, state, errors, login, emit, settings, todos } = await fixture(browser);
+  try {
+   await page.setViewportSize(viewport);
+   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+   await page.goto(origin + '/desktop.html');
+   await expect(page.getByLabel('服务器地址')).toBeVisible();
+   await page.screenshot({ path: `test-results/desktop-login-light-${viewport.width}.png` });
+   todos[0].title = '把今天的阅读笔记整理到项目文档，再核对明天的会议安排';
+   await login();
+   await expect(page.locator('.timewheel-svg')).toBeVisible();
+   const web = await context.newPage();
+   web.on('pageerror', error => errors.push(error.message));
+   await web.setViewportSize({ width: 1440, height: 1000 });
+   const fits = async () => expect(await page.evaluate(() => {
+    const app = document.querySelector('.desktop-app');
+    return document.documentElement.scrollWidth <= innerWidth && app.scrollWidth <= app.clientWidth && app.scrollHeight <= app.clientHeight;
+   })).toBe(true);
+   const webColors = () => web.evaluate(() => {
+    const root = getComputedStyle(document.documentElement);
+    return Object.fromEntries(['--bg', '--surface', '--text', '--muted', '--accent', '--field', '--focus', '--danger'].map(key => [key, root.getPropertyValue(key)]));
+   });
+   for (const theme of ['light', 'dark']) {
+    settings.theme = theme;
+    await emit('daywheel://realtime', { type: 'sync.changed', module: 'settings' });
+    await expect(page.locator('html')).toHaveClass(theme === 'dark' ? /dark/ : /^$/);
+    await web.goto(origin + '/todo');
+    await expect(web.locator('.todo-row').first()).toBeVisible();
+    await expect(web.locator('html')).toHaveClass(theme === 'dark' ? /dark/ : /^$/);
+    const expected = await webColors();
+    expect(await page.evaluate(keys => {
+     const css = getComputedStyle(document.querySelector('.desktop-app'));
+     return Object.fromEntries(keys.map(key => [key, css.getPropertyValue(key)]));
+    }, Object.keys(expected))).toEqual(expected);
+    await page.getByRole('tab', { name: '时间轮', exact: true }).click();
+    // Pastel activity colors still need readable labels in either theme.
+    expect(await page.locator('.desktop-quick-activity').evaluateAll(buttons => {
+     const canvas = document.createElement('canvas');
+     canvas.width = canvas.height = 1;
+     const ctx = canvas.getContext('2d', { willReadFrequently: true });
+     const luminance = color => {
+      ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = color; ctx.fillRect(0, 0, 1, 1);
+      const rgb = [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3).map(value => { const x = value / 255; return x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; });
+      return rgb[0] * .2126 + rgb[1] * .7152 + rgb[2] * .0722;
+     };
+     return buttons.every(button => {
+      const css = getComputedStyle(button), a = luminance(css.color), b = luminance(css.backgroundColor);
+      return (Math.max(a, b) + .05) / (Math.min(a, b) + .05) >= 4.5;
+     });
+    })).toBe(true);
+    for (const [tab, name] of [['待办', 'todo'], ['日志', 'journal'], ['时间轮', 'wheel']]) {
+     await page.getByRole('tab', { name: tab, exact: true }).click();
+     await fits();
+     await page.screenshot({ path: `test-results/desktop-${name}-${theme}-${viewport.width}.png` });
+    }
+    await page.getByRole('tab', { name: '待办', exact: true }).click();
+    const webTodo = await web.locator('.todo-row').first().evaluate(element => ({ background: getComputedStyle(element).backgroundColor, radius: getComputedStyle(element).borderRadius }));
+    expect(await page.locator('.desktop-todos li:not(.is-completed) button').first().evaluate(element => ({ background: getComputedStyle(element).backgroundColor, radius: getComputedStyle(element).borderRadius }))).toEqual(webTodo);
+    await page.getByLabel('新增待办', { exact: true }).focus();
+    await expect(page.locator('.desktop-todo-add')).not.toHaveCSS('box-shadow', 'none');
+    await page.getByRole('button', { name: '桌面设置', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: '桌面设置' })).toHaveCSS('background-color', theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(32, 33, 36)');
+    await fits();
+    await page.screenshot({ path: `test-results/desktop-settings-${theme}-${viewport.width}.png` });
+    await page.keyboard.press('Escape');
+    await emit('daywheel://realtime', { type: 'notification.reminder', reminder_type: 'calendar_event', title: '会议提醒', body: '还有五分钟，请准备阅读笔记', target_path: '/calendar', timestamp: iso(0), reminder_id: 'theme-reminder', snooze_options: [5, 10] });
+    await expect(page.locator('.desktop-reminder')).toHaveCSS('background-color', theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(32, 33, 36)');
+    await page.screenshot({ path: `test-results/desktop-reminder-${theme}-${viewport.width}.png` });
+    await page.getByRole('button', { name: '关闭会议提醒' }).click();
+   }
+   // Explicit preference survives OS changes and a disconnected reload.
+   await page.emulateMedia({ colorScheme: 'light' });
+   await expect(page.locator('html')).toHaveClass(/dark/);
+   state.down = true;
+   await page.reload();
+   await expect(page.locator('.desktop-connection')).toHaveText('离线');
+   await expect(page.locator('html')).toHaveClass(/dark/);
+   state.down = false;
+   settings.theme = 'system';
+   await page.evaluate(() => window.dispatchEvent(new Event('online')));
+   await expect(page.locator('html')).not.toHaveClass(/dark/);
+   await page.emulateMedia({ colorScheme: 'dark' });
+   await expect(page.locator('html')).toHaveClass(/dark/);
+   await page.emulateMedia({ colorScheme: 'light' });
+   await expect(page.locator('html')).not.toHaveClass(/dark/);
+   await emit('daywheel://unauthorized', {});
+   await expect(page.getByLabel('服务器地址')).toBeVisible();
+   await page.emulateMedia({ colorScheme: 'dark' });
+   await expect(page.locator('html')).toHaveClass(/dark/);
+   await page.screenshot({ path: `test-results/desktop-login-dark-${viewport.width}.png` });
+   expect(errors).toEqual([]);
+  } finally { await context.close(); }
+ });
 }
 
 test('desktop 340x540 login, wheel, queue previews and adjusted replay recovery', async ({ browser }) => {

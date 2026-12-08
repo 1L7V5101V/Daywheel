@@ -9,6 +9,8 @@ import { computeRescheduledRange, parseCalendarView, shiftAnchor, viewRangeBound
 import { useCalendarEventEditor, type EventPrefill } from './useCalendarEventEditor';
 import TimeGridView from './TimeGridView';
 import MonthGridView from './MonthGridView';
+import MotionNav from '../../components/shared/MotionNav';
+import { useContentMotion } from '../../components/shared/motion';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 
 function calendarPeriod(view: CalendarView, date: string, days: string[]): string {
@@ -44,21 +46,23 @@ export default function CalendarPage() {
  function create(prefill?: EventPrefill) {
   setFailure(''); eventEditor.create(prefill ?? { is_all_day: false, ...computeRescheduledRange({ targetDay: date, startMin: 540, endMin: 600 }) });
  }
+ const content = useRef<HTMLDivElement>(null);
+ useContentMotion(content, view + date, Number(date.replaceAll('-', '')) * 3 + ['day', 'week', 'month'].indexOf(view));
  const viewName = { day: '日', week: '周', month: '月' }[view];
  return <section className="calendar-page module-page" aria-busy={busy || eventEditor.busy || events.isFetching}>
   <header className="calendar-heading"><h1>日历</h1><button className="primary" aria-label="+ 新建日程" disabled={!writable || locked} onClick={() => create()}><Plus size={20} aria-hidden="true"/>新建日程</button></header>
   <div className="calendar-toolbar">
    <div className="calendar-navigation"><button className="calendar-today" disabled={locked} onClick={() => navigate(view, localDate())}>今天</button><button className="calendar-step" aria-label={`上一${viewName}`} title={`上一${viewName}`} disabled={locked} onClick={() => navigate(view, shiftAnchor(view, date, -1))}><ChevronLeft size={20}/></button><button className="calendar-step" aria-label={`下一${viewName}`} title={`下一${viewName}`} disabled={locked} onClick={() => navigate(view, shiftAnchor(view, date, 1))}><ChevronRight size={20}/></button></div>
    <span className="calendar-range font-mono-time" aria-live="polite" title={range.label}>{calendarPeriod(view, date, range.days)}</span>
-   <div className="calendar-view-tabs" aria-label="日历视图">{(['day', 'week', 'month'] as const).map(value => <button key={value} aria-pressed={view === value} disabled={locked} onClick={() => navigate(value, date)}>{{ day: '日', week: '周', month: '月' }[value]}</button>)}</div>
+   <MotionNav as="div" selected={view} className="calendar-view-tabs" aria-label="日历视图">{(['day', 'week', 'month'] as const).map(value => <button key={value} aria-pressed={view === value} disabled={locked} onClick={() => navigate(value, date)}>{{ day: '日', week: '周', month: '月' }[value]}</button>)}</MotionNav>
   </div>
   <div className="calendar-sources" aria-label="显示的日历">{sources.data?.map(source => <button key={source.id} aria-pressed={source.is_selected} disabled={locked} onClick={() => void mutate(() => calendarApi.updateCalendar(source.id, { is_selected: !source.is_selected }))}><i className="activity-dot" style={{ background: source.color }}/>{source.name}{(source.read_only || source.source_type === 'google') && <small className="badge">只读</small>}</button>)}</div>
   {sources.error && <LoadError error={sources.error} retry={() => void sources.refetch()}/>}{events.error && <LoadError error={events.error} retry={() => void events.refetch()}/>}
   {failure && <p className="feedback error" role="alert">{failure}</p>}{busy && <p className="feedback action-toast action-toast-delayed" role="status">保存中…</p>}
   {eventEditor.feedback}
-  {((sources.isPending && !sources.data) || (events.isPending && !events.data)) ? <p className="calendar-loading" role="status">正在加载日程…</p> : view === 'month'
+  <div ref={content} className="calendar-view-content">{((sources.isPending && !sources.data) || (events.isPending && !events.data)) ? <p className="calendar-loading" role="status">正在加载日程…</p> : view === 'month'
    ? <MonthGridView days={range.days} month={date.slice(0, 7)} occurrences={occurrences} onSelectDay={day => navigate('week', day)} onOpen={eventEditor.open} disabled={locked || events.isPlaceholderData}/>
    : <div className="calendar-grid-frame"><TimeGridView days={range.days} occurrences={occurrences} scrollPosition={timeGridScroll} disabled={locked || events.isPlaceholderData || !!events.error} canCreate={writable} onCreate={create} onOpen={eventEditor.open} onReschedule={eventEditor.reschedule}/></div>}
-  {eventEditor.dialogs}
+  </div>{eventEditor.dialogs}
  </section>;
 }

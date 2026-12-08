@@ -41,6 +41,6 @@ function BrowserPush() {
 }
 export default function RemindersPanel() {
  const settings=useQuery({queryKey:['settings'],queryFn:api.settings});
- return <section className="settings-panel"><div className="panel-heading"><h2>提醒设置</h2><p>按主时区提醒，为记录留一点余地。</p></div><div className="panel-body">{settings.error?<LoadError error={settings.error} retry={()=>void settings.refetch()}/>:settings.data?<ReminderForm settings={settings.data}/>:<p role="status">正在读取提醒设置…</p>}<BrowserPush/></div></section>;
+ return <section id="settings-reminders" className="settings-panel" tabIndex={-1}><div className="panel-heading"><h2>提醒设置</h2><p>按主时区提醒，为记录留一点余地。</p></div><div className="panel-body">{settings.error?<LoadError error={settings.error} retry={()=>void settings.refetch()}/>:settings.data?<ReminderForm settings={settings.data}/>:<p role="status">正在读取提醒设置…</p>}<BrowserPush/></div></section>;
 }
 

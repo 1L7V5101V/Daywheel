@@ -1,0 +1,9 @@
+.desktop-tabs .motion-nav-indicator{border-radius:var(--radius-control)}
+.desktop-tabs[data-motion-ready] button[aria-selected=true]{background:transparent}
+@media(prefers-reduced-motion:no-preference){
+ .desktop-todos button:active:not(:disabled),.desktop-journal-increment:active:not(:disabled){scale:.985}
+ .desktop-quick-activity:active:not(:disabled){scale:.96}
+ .desktop-journal-count>span{display:inline-block;animation:count-confirm 260ms var(--motion-spring)}
+ .desktop-settings,.desktop-backfill{animation:menu-enter var(--motion-enter) var(--motion-ease);transform-origin:top right}
+ .desktop-reminder,.desktop-notice{animation:notice-enter var(--motion-enter) var(--motion-ease)}
+}

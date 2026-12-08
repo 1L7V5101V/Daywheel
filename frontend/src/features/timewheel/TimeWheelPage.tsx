@@ -1,3 +1,4 @@
+import { useDialogClose } from '../../components/shared/motion';
 import Dialog from '../../components/shared/Dialog';
 import DateNavigation from '../../components/shared/DateNavigation';
 import DateInput from '../../components/shared/DateInput';
@@ -68,11 +69,11 @@ function QuickButton({ type, disabled, color, onQuick, onLong, onMove, before, a
         clearTimeout(gesture.current.timer); gesture.current = null; setSorting(false); }}>
  <span>{type.name}</span>{type.id !== 'unrecorded' && <span className="quick-sort-handle" data-sort-handle title="拖动排序" aria-hidden="true"><Equal size={16} strokeWidth={1.5}/></span>}</button>;
 }
-function SqueezeDialog({ onConfirm, onCancel, label }: {
+function SqueezeDialog({ onConfirm, onCancel: closeImmediately, label }: {
     onConfirm: () => void;
     onCancel: () => void;
     label: string;
-}) { const ref = useRef<HTMLDialogElement>(null); useEffect(() => { ref.current?.showModal(); }, []); return <Dialog onDismiss={onCancel} ref={ref} onCancel={onCancel} aria-labelledby="squeeze-title"><h2 id="squeeze-title">删除被挤掉的记录？</h2><p>{label}</p><p>确认后将删除该记录并保存边界调整。取消会恢复拖动前的状态。</p><div className="actions"><button className="danger" onClick={onConfirm}>确认删除并保存</button><button onClick={onCancel}>取消调整</button></div></Dialog>; }
+}) { const ref = useRef<HTMLDialogElement>(null); const onCancel = useDialogClose(ref, closeImmediately); useEffect(() => { ref.current?.showModal(); }, []); return <Dialog onDismiss={onCancel} ref={ref} onCancel={event => { event.preventDefault(); onCancel(); }} aria-labelledby="squeeze-title"><h2 id="squeeze-title">删除被挤掉的记录？</h2><p>{label}</p><p>确认后将删除该记录并保存边界调整。取消会恢复拖动前的状态。</p><div className="actions"><button className="danger" onClick={onConfirm}>确认删除并保存</button><button onClick={onCancel}>取消调整</button></div></Dialog>; }
 export default function TimeWheelPage() {
     const [searchParams, setSearchParams] = useSearchParams();
     const day = selectedDate(searchParams.toString(), localDate());

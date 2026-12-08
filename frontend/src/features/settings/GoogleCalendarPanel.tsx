@@ -42,7 +42,7 @@ export default function GoogleCalendarPanel() {
  }
  const current = status.data;
  const actionFeedback = (toast = false) => feedback && <p role={feedback.failed ? 'alert' : 'status'} className={(feedback.failed ? 'feedback error' : 'feedback') + (toast ? ' action-toast' : '')}>{feedback.message}</p>;
- return <section className="settings-panel google-calendar-panel">
+ return <section id="settings-calendar" className="settings-panel google-calendar-panel" tabIndex={-1}>
   <div className="panel-heading"><h2>Google Calendar</h2><p>单向同步 Google 日程，在 Daywheel 查看并接收提醒。导入的日程为只读。</p></div>
   <div className="panel-body" aria-busy={busy}>
    {callback && <p role={callback === 'error' ? 'alert' : 'status'} className={callback === 'error' ? 'feedback error' : 'feedback'}>{callback === 'connected' ? 'Google Calendar 已连接，日历状态已更新。' : 'Google Calendar 授权失败，请重新连接。'}</p>}

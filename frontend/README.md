@@ -44,7 +44,7 @@ pnpm test 使用模拟 fetch 核查 16 个真实端点的方法、路径、请�
 
 ## P3-M2 桌面入口
 
-`pnpm dev --host 127.0.0.1 --port 5174` 后访问 `/desktop.html`。桌面入口使用独立样式，默认适配 340×540，时间轮、待办、日志通过顶部标签切换。服务器地址留空时使用同源 `/api/v1`；填写地址时，普通浏览器受该服务器的 Cookie / 同源策略约束。实际 Windows 客户端通过 Tauri 代理登录会话，不需要放宽后端 CORS。
+`pnpm dev --host 127.0.0.1 --port 5174` 后访问 `/desktop.html`。桌面入口使用独立布局，与 Web 共用 `src/theme.css` 的主题配色和圆角，并同步账号的明暗主题设置；默认适配 340×540，时间轮、待办、日志通过顶部标签切换。服务器地址留空时使用同源 `/api/v1`；填写地址时，普通浏览器受该服务器的 Cookie / 同源策略约束。实际 Windows 客户端通过 Tauri 代理登录会话，不需要放宽后端 CORS。
 
 ```powershell
 pnpm build:desktop

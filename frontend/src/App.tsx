@@ -13,12 +13,12 @@ import TimeWheelPage from './features/timewheel/TimeWheelPage';
 import SettingsPage from './features/settings/SettingsPage';
 import Shell from './components/layout/Shell';
 import { LoadError } from './components/shared/Feedback';
-import { applyTheme } from './lib/theme';
+import { useTheme } from './lib/useTheme';
 export default function App() {
  const auth=useQuery({queryKey:['auth'],queryFn:api.status});
  const settings=useQuery({queryKey:['settings'],queryFn:api.settings,enabled:!!auth.data?.user});
  useEffect(()=>{const fn=()=>{queryClient.setQueryData(['auth'],{initialized:true,user:null});queryClient.removeQueries({predicate:q=>q.queryKey[0]!=='auth'});};window.addEventListener('daywheel:unauthorized',fn);return()=>window.removeEventListener('daywheel:unauthorized',fn);},[]);
- useEffect(()=>{const theme=settings.data?.theme ?? 'system';applyTheme(theme);const media=matchMedia('(prefers-color-scheme: dark)');const listener=()=>applyTheme(theme);media.addEventListener('change',listener);return()=>media.removeEventListener('change',listener);},[settings.data?.theme]);
+ useTheme(settings.data?.theme ?? 'system');
  if(auth.isPending) return <main className="loading" role="status">正在连接 Daywheel…</main>;
  if(auth.error) return <main className="loading"><LoadError error={auth.error} retry={()=>void auth.refetch()}/></main>;
  if(!auth.data.user) return <AuthPage initialized={auth.data.initialized}/>;

@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
+import MotionNav from '../../components/shared/MotionNav';
 export default function TimeWheelViews() {
- return <nav className="timewheel-views" aria-label="时间轮视图"><NavLink to="/timewheel" end>日界面</NavLink><NavLink to="/timewheel/history">历史统计</NavLink></nav>;
+ const { pathname } = useLocation();
+ return <MotionNav selected={pathname} memoryKey="timewheel" className="timewheel-views" aria-label="时间轮视图"><NavLink to="/timewheel" end>日界面</NavLink><NavLink to="/timewheel/history">历史统计</NavLink></MotionNav>;
 }
 
 export function TimeWheelHeader({ description, controls }: { description: string; controls?: ReactNode }) {

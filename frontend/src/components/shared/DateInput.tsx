@@ -68,7 +68,7 @@ export default function DateInput({ type = 'date', className = '', onChange, onK
  }, [open, choosingMonth, month]);
  useEffect(() => {
   if (!open || choosingMonth) return;
-  (panel.current?.querySelector<HTMLButtonElement>('[data-selected=true]:not(:disabled)') ?? panel.current?.querySelector<HTMLButtonElement>('[data-in-month=true]:not(:disabled)'))?.focus();
+  (panel.current?.querySelector<HTMLButtonElement>('[data-selected=true]:not(:disabled)') ?? panel.current?.querySelector<HTMLButtonElement>('[data-in-month=true]:not(:disabled)'))?.focus({ preventScroll: true });
  }, [open, choosingMonth]);
  const first = month + '-01', offset = (new Date(first + 'T12:00:00Z').getUTCDay() + 6) % 7;
  const days = Array.from({ length: 42 }, (_, index) => shiftDate(first, index - offset));
@@ -83,8 +83,9 @@ export default function DateInput({ type = 'date', className = '', onChange, onK
   }
   if (!next || unavailable(next)) return;
   event.preventDefault();
-  if (next.slice(0, 7) !== month) setMonth(next.slice(0, 7));
-  requestAnimationFrame(() => panel.current?.querySelector<HTMLButtonElement>(`[data-date="${next}"]`)?.focus());
+  const focusNext = () => panel.current?.querySelector<HTMLButtonElement>(`[data-date="${next}"]`)?.focus({ preventScroll: true });
+  if (next.slice(0, 7) !== month) { setMonth(next.slice(0, 7)); requestAnimationFrame(focusNext); }
+  else focusNext();
  }
  return <span ref={root} className={'date-field ' + className}>
   <input {...props} ref={input} type={type} aria-label={props['aria-label'] ?? inputLabel} onChange={onChange} onClick={event => { event.preventDefault(); show(); }}

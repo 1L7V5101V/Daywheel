@@ -6,4 +6,6 @@ import { queryClient } from './api/client';
 import App from './App';
 import './styles.css';
 import './soft.css';
+import './interactions.css';
+import './wheel-motion.css';
 ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><QueryClientProvider client={queryClient}><BrowserRouter><App /></BrowserRouter></QueryClientProvider></React.StrictMode>);

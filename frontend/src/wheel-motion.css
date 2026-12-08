@@ -1,0 +1,3 @@
+@media(prefers-reduced-motion:no-preference){
+ .timewheel-svg [data-wheel-segment]{transition:fill 360ms cubic-bezier(.16,1,.3,1)}
+}
