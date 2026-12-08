@@ -1,5 +1,7 @@
 pub mod bridge;
+mod card_surface;
 pub mod config;
+mod desktop_backdrop;
 pub mod realtime;
 mod session;
 pub mod tray;
@@ -65,6 +67,7 @@ pub struct AppState {
     client: reqwest::Client,
     reconnect: watch::Sender<u64>,
     mode_changes: watch::Sender<u64>,
+    card_surface: card_surface::CardSurface,
 }
 
 impl AppState {
@@ -92,6 +95,7 @@ impl AppState {
             client,
             reconnect,
             mode_changes,
+            card_surface: card_surface::CardSurface::default(),
         })
     }
 
@@ -407,6 +411,11 @@ pub fn run() {
             set_autostart,
             open_web_url,
             start_dragging,
+            card_surface::initialize_card_surface,
+            card_surface::refresh_card_viewport,
+            card_surface::set_card_regions,
+            desktop_backdrop::capture_card_backdrop,
+            card_surface::save_card_position,
             ws_reconnect,
             notify_reminder,
             clear_session
@@ -451,6 +460,13 @@ pub fn run() {
                     return;
                 }
                 if geometry_window.is_minimized().unwrap_or(false) {
+                    return;
+                }
+                if geometry_state
+                    .card_surface
+                    .active
+                    .load(std::sync::atomic::Ordering::SeqCst)
+                {
                     return;
                 }
                 let position = match event {

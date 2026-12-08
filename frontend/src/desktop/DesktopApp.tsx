@@ -17,6 +17,7 @@ import { historyActionNotice } from './widgetModel';
 import { deviceTimezone } from '../lib/theme';
 import { useTheme } from '../lib/useTheme';
 import MotionNav from '../components/shared/MotionNav';
+import FloatingDesktopCard from './FloatingDesktopCard';
 import { useContentMotion } from '../components/shared/motion';
 
 const userKey = (server: string) => `daywheel.desktop.user:${server}`;
@@ -136,13 +137,13 @@ export default function DesktopApp({ bridge }: { bridge: DesktopBridge }) {
  const date = new Date(now);
  const dateLabel = `${String(date.getMonth() + 1).padStart(2, '0')}.${String(date.getDate()).padStart(2, '0')}`;
  const weekdayLabel = date.toLocaleDateString('zh-CN', { weekday: 'long' });
- return <main className={'desktop-app' + (faded && state.mode === 'display' && !temporary ? ' is-faded' : '') + (temporary ? ' is-temp-interactive' : '')} style={{ '--desktop-opacity': state.opacity } as CSSProperties} data-mode={state.mode}>
-  <header className="desktop-header"><div className="desktop-drag-handle font-mono-time" data-tauri-drag-region={state.mode === 'interactive' ? '' : undefined} onPointerDown={e => { if (state.mode === 'interactive' && e.button === 0) void bridge.startDragging().catch(error => notice(error.message)); }}><time dateTime={`${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`}><strong>{dateLabel}</strong><span>{weekdayLabel}</span></time></div></header>
+ return <FloatingDesktopCard bridge={bridge} enabled={state.mode === 'interactive' || temporary} opacity={state.opacity} faded={faded && state.mode === 'display' && !temporary} onError={notice}><main className={'desktop-app' + (faded && state.mode === 'display' && !temporary ? ' is-faded' : '') + (temporary ? ' is-temp-interactive' : '')} style={{ '--desktop-opacity': state.opacity } as CSSProperties} data-mode={state.mode}>
+  <header className="desktop-header"><div className="desktop-drag-handle font-mono-time" data-card-drag-region={state.mode === 'interactive' || temporary ? '' : undefined} title="拖动卡片；靠近屏幕边缘后松手吸附"><time dateTime={`${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`}><strong>{dateLabel}</strong><span>{weekdayLabel}</span></time></div></header>
   {!ready ? <p className="desktop-empty">正在连接…</p> : user ? <Dashboard key={state.serverUrl + user.id} bridge={bridge} user={user} state={state} onState={setState} onLogout={logout} notice={notice} now={now}/> : <DesktopLoginView bridge={bridge} serverUrl={state.serverUrl} onLogin={value => {
    void bridge.getDesktopState().then(next => { setState({ ...next, connectionStatus: 'connected' }); defaultStorage().setItem(userKey(next.serverUrl), JSON.stringify(value)); setUser(value); setMessage(''); }).catch(error => notice(error.message));
   }}/>
   }
   {temporary && <span className="desktop-temp-cue">Alt 临时操作</span>}
   {message && <div className="desktop-notice" role="status" onClick={() => setMessage('')}>{message}<button aria-label="关闭提示" onClick={() => setMessage('')}>关闭</button></div>}
- </main>;
+ </main></FloatingDesktopCard>;
 }

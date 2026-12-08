@@ -1,6 +1,7 @@
 import { resetApiTransport, setApiTransport } from '../api/client';
 import { defaultStorage, type StorageLike } from './offlineQueue';
 import type { Reminder } from '../api/realtime';
+import type { Rect, Size } from './floatingCardModel';
 
 export type DesktopWindowMode = 'display' | 'interactive';
 export interface DesktopState {
@@ -19,6 +20,7 @@ export interface DesktopEvents {
  'daywheel://native-error': { message: string };
  'daywheel://hover-fade': { faded: boolean };
  'daywheel://temp-interactive': { active: boolean };
+ 'daywheel://card-pointer': { inside: boolean; x: number; y: number };
  'daywheel://realtime': unknown;
  'daywheel://connection': { status: DesktopState['connectionStatus'] };
  'daywheel://unauthorized': unknown;
@@ -120,6 +122,21 @@ export function createDesktopBridge(options: {
    else host?.open(state.serverUrl + safe, '_blank', 'noopener,noreferrer');
   },
   async startDragging() { if (invoke) await invoke('start_dragging'); },
+  // Native hosts expose a work-area viewport with native passthrough outside the card hit areas.
+  // Browser preview uses the same FSM without changing native mouse routing.
+  async initializeCardSurface() {
+   if (!invoke) throw new Error('Native card surface is unavailable');
+   return invoke<{ viewport: Size; card: Rect }>('initialize_card_surface', { pixelRatio: host?.devicePixelRatio ?? 1 });
+  },
+  async refreshCardViewport() { return invoke!<Size>('refresh_card_viewport', { pixelRatio: host?.devicePixelRatio ?? 1 }); },
+  async setCardRegions(regions: Rect[], dragging: boolean) { if (invoke) await invoke('set_card_regions', { regions, dragging }); },
+  async captureCardBackdrop(rect: Rect, force = false): Promise<ArrayBuffer> {
+   const frame = await invoke!<ArrayBuffer | number[]>('capture_card_backdrop', { rect, pixelRatio: host?.devicePixelRatio ?? 1, force });
+   if (frame instanceof ArrayBuffer) return frame;
+   if (Array.isArray(frame) || ArrayBuffer.isView(frame)) return new Uint8Array(frame as number[]).buffer;
+   throw new TypeError(`Unsupported backdrop frame: ${Object.prototype.toString.call(frame)}`);
+  },
+  async saveCardPosition(rect: Rect) { if (invoke) await invoke('save_card_position', { rect }); },
   async wsReconnect() { if (invoke) await invoke('ws_reconnect'); },
   async notifyReminder(reminder: Reminder) { if (invoke) await invoke('notify_reminder', { reminder }); },
   async clearSession() { if (invoke) await invoke('clear_session'); },

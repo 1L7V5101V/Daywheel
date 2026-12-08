@@ -36,6 +36,22 @@ pub fn evaluate_display_poll(
     }
 }
 
+/// A transparent monitor-sized host only receives input over its visible UI.
+/// Pointer capture keeps input routed to the card until the gesture is finished.
+pub fn evaluate_card_poll(
+    mode: WindowMode,
+    visible: bool,
+    cursor_inside: bool,
+    alt_held: bool,
+    dragging: bool,
+) -> DisplayPollOutcome {
+    let mut outcome = evaluate_display_poll(mode, visible, cursor_inside, alt_held);
+    if mode == WindowMode::Interactive || outcome.temp_interactive {
+        outcome.ignore_cursor_events = !visible || (!cursor_inside && !dragging);
+    }
+    outcome
+}
+
 pub fn clamp_window_position(
     x: i32,
     y: i32,
@@ -214,12 +230,20 @@ pub(crate) async fn run_display_poller(
     let Ok(window) = main_window(&app) else {
         return;
     };
-    let mut interval = tokio::time::interval(Duration::from_millis(60));
+    // A work-area host needs prompt hit-area transitions when the cursor crosses
+    // from another application into a 10px reveal strip.
+    let mut interval = tokio::time::interval(Duration::from_millis(16));
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut previous_card_inside = None;
     loop {
         // Mark the watch before reading mode, so a concurrent toggle cannot be lost.
         changes.borrow_and_update();
-        if state.inner.lock().await.config.mode == WindowMode::Interactive {
+        if state.inner.lock().await.config.mode == WindowMode::Interactive
+            && !state
+                .card_surface
+                .active
+                .load(std::sync::atomic::Ordering::SeqCst)
+        {
             if changes.changed().await.is_err() {
                 return;
             }
@@ -237,7 +261,11 @@ pub(crate) async fn run_display_poller(
         }
         // Serialize native changes with commands and tray/shortcut actions.
         let mut current = state.inner.lock().await;
-        if current.config.mode != WindowMode::Display {
+        let card_surface_active = state
+            .card_surface
+            .active
+            .load(std::sync::atomic::Ordering::SeqCst);
+        if current.config.mode != WindowMode::Display && !card_surface_active {
             continue;
         }
         let Ok(visible) = window.is_visible() else {
@@ -245,6 +273,7 @@ pub(crate) async fn run_display_poller(
         };
         let mut cursor_inside = false;
         let mut alt_held = false;
+        let mut card_point = None;
         if visible {
             let (Ok(position), Ok(size)) = (window.outer_position(), window.outer_size()) else {
                 continue;
@@ -258,8 +287,28 @@ pub(crate) async fn run_display_poller(
                 && i64::from(cursor.y) >= i64::from(position.y)
                 && i64::from(cursor.x) < i64::from(position.x) + i64::from(size.width)
                 && i64::from(cursor.y) < i64::from(position.y) + i64::from(size.height);
+            // Both hover fading and native passthrough follow actual card hit areas.
+            if card_surface_active {
+                cursor_inside = cursor_valid && state.card_surface.contains(cursor.x, cursor.y);
+                if cursor_valid {
+                    card_point = state.card_surface.local_point(cursor.x, cursor.y);
+                }
+            }
         }
-        let outcome = evaluate_display_poll(current.config.mode, visible, cursor_inside, alt_held);
+        let outcome = if card_surface_active {
+            evaluate_card_poll(
+                current.config.mode,
+                visible,
+                cursor_inside,
+                alt_held,
+                state
+                    .card_surface
+                    .dragging
+                    .load(std::sync::atomic::Ordering::SeqCst),
+            )
+        } else {
+            evaluate_display_poll(current.config.mode, visible, cursor_inside, alt_held)
+        };
         if current.ignore_cursor_events != outcome.ignore_cursor_events {
             if window
                 .set_ignore_cursor_events(outcome.ignore_cursor_events)
@@ -269,6 +318,15 @@ pub(crate) async fn run_display_poller(
             }
             current.ignore_cursor_events = outcome.ignore_cursor_events;
         }
+        if card_surface_active && previous_card_inside != Some(cursor_inside) {
+            if let Some((x, y)) = card_point {
+                let _ = app.emit(
+                    "daywheel://card-pointer",
+                    serde_json::json!({ "inside": cursor_inside, "x": x, "y": y }),
+                );
+                previous_card_inside = Some(cursor_inside);
+            }
+        }
         sync_interaction_events(&app, &mut current, outcome);
     }
 }
@@ -276,6 +334,35 @@ pub(crate) async fn run_display_poller(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn card_hit_areas_preserve_capture_and_display_mode() {
+        assert!(
+            evaluate_card_poll(WindowMode::Interactive, true, false, false, false)
+                .ignore_cursor_events
+        );
+        assert!(
+            !evaluate_card_poll(WindowMode::Interactive, true, true, false, false)
+                .ignore_cursor_events
+        );
+        assert!(
+            !evaluate_card_poll(WindowMode::Interactive, true, false, false, true)
+                .ignore_cursor_events
+        );
+        assert!(
+            evaluate_card_poll(WindowMode::Interactive, false, true, false, true)
+                .ignore_cursor_events
+        );
+        assert!(
+            evaluate_card_poll(WindowMode::Display, true, true, false, true).ignore_cursor_events
+        );
+        assert!(
+            !evaluate_card_poll(WindowMode::Display, true, true, true, false).ignore_cursor_events
+        );
+        assert!(
+            evaluate_card_poll(WindowMode::Display, true, false, true, false).ignore_cursor_events
+        );
+    }
 
     #[test]
     fn display_poll_covers_every_input_combination() {

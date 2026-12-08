@@ -335,9 +335,9 @@ test('desktop TOTP, native-style window events, settings and reminder snooze', a
  const { context, page, state, login, emit, errors } = await fixture(browser, { totp: true });
  await login(); await expect(page.getByLabel('验证码')).toBeVisible(); await page.getByLabel('验证码').fill('123456'); await page.getByRole('button', { name: '验证并登录' }).click();
  await expect(page.locator('.timewheel-svg')).toBeVisible();
- await expect(page.locator('[data-tauri-drag-region]')).toHaveCount(1);
+ await expect(page.locator('[data-card-drag-region]')).toHaveCount(1);
  await page.getByRole('button', { name: '桌面设置', exact: true }).click(); await page.getByRole('button', { name: '切换展示模式' }).click();
- await expect(page.locator('.desktop-app')).toHaveAttribute('data-mode', 'display'); await expect(page.locator('[data-tauri-drag-region]')).toHaveCount(0);
+ await expect(page.locator('.desktop-app')).toHaveAttribute('data-mode', 'display'); await expect(page.locator('[data-card-drag-region]')).toHaveCount(0);
  await page.getByLabel('窗口透明度', { exact: true }).fill('0.65');
  await expect(page.locator('.desktop-app')).toHaveCSS('--desktop-opacity', '0.65');
  await page.getByLabel('窗口置顶', { exact: true }).check(); await page.getByLabel('开机自启动', { exact: true }).check();

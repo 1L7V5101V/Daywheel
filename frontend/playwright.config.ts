@@ -2,7 +2,7 @@ import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./tests",
-  testMatch: ["layout-stability.spec.mjs", "calendar-event-editor.spec.mjs", "desktop-widget.spec.mjs", "date-picker.spec.mjs", "journal-management.spec.mjs", "activity-settings.spec.mjs", "micro-interactions.spec.mjs"],
+  testMatch: ["layout-stability.spec.mjs", "calendar-event-editor.spec.mjs", "desktop-widget.spec.mjs", "floating-card.spec.mjs", "date-picker.spec.mjs", "journal-management.spec.mjs", "activity-settings.spec.mjs", "micro-interactions.spec.mjs"],
   fullyParallel: true,
   timeout: 120_000,
   use: {
