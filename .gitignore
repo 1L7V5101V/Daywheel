@@ -23,3 +23,6 @@ htmlcov/
 pytest-cache-files-*/
 desktop/dist/
 desktop/src-tauri/target/
+
+# Local server deployment and maintenance details
+/DEPLOY.md
