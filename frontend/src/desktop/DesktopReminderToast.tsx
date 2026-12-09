@@ -4,7 +4,7 @@ import type { Reminder } from '../api/realtime';
 import { reminderPath } from '../api/realtime';
 import { calendarApi } from '../api/calendar';
 import type { Settings } from '../api/types';
-import { deviceTimezone } from '../lib/theme';
+import { useTimezonePrompt } from '../lib/useTimezonePrompt';
 
 function ReminderRow({ reminder, onDismiss, onOpen, notice, offline }: { reminder: Reminder; onDismiss: () => void; onOpen: (path: string) => void; notice: (message: string) => void; offline: boolean }) {
  const [busy, setBusy] = useState(false);
@@ -21,14 +21,16 @@ function ReminderRow({ reminder, onDismiss, onOpen, notice, offline }: { reminde
   {reminder.reminder_type === 'calendar_event' && reminder.reminder_id && <div className="desktop-snooze">{(reminder.snooze_options ?? [5, 10, 30]).map(minutes => <button key={minutes} disabled={busy} onClick={() => void snooze(minutes)}>+{minutes} 分钟</button>)}</div>}
  </div>;
 }
-export default function DesktopReminderToast({ reminders, settings, onDismiss, onOpen, onSwitchTimezone, notice, offline }: {
- reminders: (Reminder & { key: string })[]; settings?: Settings; onDismiss: (key: string) => void; onOpen: (path: string) => void; onSwitchTimezone: () => void; notice: (message: string) => void; offline: boolean;
+export default function DesktopReminderToast({ reminders, settings, scope, onDismiss, onOpen, onSwitchTimezone, notice, offline }: {
+ reminders: (Reminder & { key: string })[]; settings?: Settings; scope: string; onDismiss: (key: string) => void; onOpen: (path: string) => void; onSwitchTimezone: (targetZone: string) => Promise<boolean>; notice: (message: string) => void; offline: boolean;
 }) {
- const [dismissedZone, setDismissedZone] = useState('');
- const device = deviceTimezone();
- const mismatch = settings && device !== settings.primary_timezone && dismissedZone !== settings.primary_timezone;
+ const { systemTimezone: device, prompt, acknowledge } = useTimezonePrompt(scope, settings?.primary_timezone);
+ const mismatch = settings && prompt.shouldPrompt;
+ async function switchTimezone() {
+  if (await onSwitchTimezone(device)) acknowledge();
+ }
  return <aside className="desktop-reminders" aria-label="提醒" aria-live="polite">
-  {mismatch && <div className="desktop-reminder desktop-timezone"><p>设备时区 {device} 与主时区 {settings.primary_timezone} 不同</p><button onClick={onSwitchTimezone}>切换主时区至本机</button><button onClick={() => setDismissedZone(settings.primary_timezone)}>暂不切换</button></div>}
+  {mismatch && <div className="desktop-reminder desktop-timezone"><p>{prompt.reason === 'system-changed' ? `系统时区已变更为 ${device}，当前主时区为 ${settings.primary_timezone}` : `设备时区 ${device} 与主时区 ${settings.primary_timezone} 不同`}</p><button onClick={() => void switchTimezone()}>切换主时区至本机</button><button onClick={acknowledge}>暂不切换</button></div>}
   {reminders.map(reminder => <ReminderRow key={reminder.key} reminder={reminder} onDismiss={() => onDismiss(reminder.key)} onOpen={onOpen} notice={notice} offline={offline}/>)}
  </aside>;
 }

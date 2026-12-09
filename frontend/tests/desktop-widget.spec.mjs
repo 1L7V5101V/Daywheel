@@ -349,10 +349,23 @@ test('desktop TOTP, native-style window events, settings and reminder snooze', a
  await emit('daywheel://realtime', { type: 'notification.reminder', reminder_type: 'calendar_event', title: '会议提醒', body: '还有五分钟', target_path: '/calendar', timestamp: iso(0), reminder_id: 'reminder', snooze_options: [5, 10] });
  await expect(page.getByRole('button', { name: '+5 分钟', exact: true })).toBeVisible(); await page.getByRole('button', { name: '+5 分钟', exact: true }).click();
  expect(state.snoozed).toEqual([{ minutes: 5 }]); await expect(page.getByRole('button', { name: '+5 分钟', exact: true })).toHaveCount(0);
- // Primary timezone prompt and supported settings PATCH.
+ // Primary timezone inheritance and system-change-only prompt.
  await page.evaluate(() => fetch('/api/v1/settings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ primary_timezone: 'UTC' }) }));
  await emit('daywheel://realtime', { type: 'sync.changed', module: 'settings' });
- await expect(page.getByRole('button', { name: '切换主时区至本机' })).toBeVisible(); await page.getByRole('button', { name: '切换主时区至本机' }).click(); await expect(page.getByRole('button', { name: '切换主时区至本机' })).toHaveCount(0);
+ await expect(page.getByRole('button', { name: '切换主时区至本机' })).toHaveCount(0);
+ await page.evaluate(() => {
+  const originalResolvedOptions = Intl.DateTimeFormat.prototype.resolvedOptions;
+  Intl.DateTimeFormat.prototype.resolvedOptions = function () {
+   return { ...originalResolvedOptions.call(this), timeZone: 'Asia/Tokyo' };
+  };
+  window.dispatchEvent(new Event('focus'));
+ });
+ await expect(page.getByRole('button', { name: '切换主时区至本机' })).toBeVisible();
+ await page.getByRole('button', { name: '切换主时区至本机' }).click();
+ await expect(page.getByRole('button', { name: '切换主时区至本机' })).toHaveCount(0);
+ expect(await page.evaluate(async () => (await (await fetch('/api/v1/settings')).json()).primary_timezone)).toBe('Asia/Tokyo');
+ await emit('daywheel://realtime', { type: 'sync.changed', module: 'settings' });
+ await expect(page.getByRole('button', { name: '切换主时区至本机' })).toHaveCount(0);
  await emit('daywheel://unauthorized', {}); await expect(page.getByLabel('服务器地址')).toBeVisible();
  expect(errors).toEqual([]); await context.close();
 });

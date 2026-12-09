@@ -370,8 +370,13 @@ for (const viewport of [
     same(content, await box("#page-content"), "reminder dismissal");
     await page.getByRole("button", { name: "暂不切换" }).click();
     same(content, await box("#page-content"), "timezone dismissal");
-    settings.primary_timezone = "Asia/Hong_Kong";
+    assert.equal(await page.locator(".timezone-banner").count(), 0);
+    // Subsequent reload with unchanged system timezone inherits UTC without prompting again.
     settingsDelay = 0;
+    await visit("/todo");
+    await page.locator(".todo-row").waitFor();
+    assert.equal(await page.locator(".timezone-banner").count(), 0);
+    settings.primary_timezone = "Asia/Hong_Kong";
     check("timezone and reminder overlays");
 
     const input = await box("#todo-search");

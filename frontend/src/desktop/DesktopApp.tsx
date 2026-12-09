@@ -14,7 +14,7 @@ import DesktopSettingsPopover from './DesktopSettingsPopover';
 import DesktopReminderToast from './DesktopReminderToast';
 import { useDesktopData, journalDateAt } from './useDesktopData';
 import { historyActionNotice } from './widgetModel';
-import { deviceTimezone } from '../lib/theme';
+import { desktopTimezoneScope } from '../lib/timezone';
 import { useTheme } from '../lib/useTheme';
 import MotionNav from '../components/shared/MotionNav';
 import FloatingDesktopCard from './FloatingDesktopCard';
@@ -68,9 +68,16 @@ function Dashboard({ bridge, user, state, onState, onLogout, notice, now }: {
     {tab === '日志' && <DesktopJournalWidget items={snapshot.journalItems} entries={snapshot.journal.entries} date={journalDateAt(now, snapshot.settings.primary_timezone)} busy={data.busy} onIncrement={item => void data.act('journal.increment', { item_id: item.id, entry_date: journalDateAt(now, snapshot.settings.primary_timezone) })} onClear={item => void data.act('journal.clear', { item_id: item.id, entry_date: journalDateAt(now, snapshot.settings.primary_timezone) })} onOpen={() => open('/journal')}/>}
    </>}
   </div>
-  <DesktopReminderToast reminders={reminders} settings={snapshot?.settings} onDismiss={key => setReminders(old => old.filter(item => item.key !== key))} onOpen={open} offline={offline} notice={notice} onSwitchTimezone={() => {
-   if (offline) { notice('当前离线，切换主时区需要联网'); return; }
-   void api.patchSettings({ primary_timezone: deviceTimezone() }).then(() => data.refresh()).catch(error => notice(error.message));
+  <DesktopReminderToast reminders={reminders} settings={snapshot?.settings} scope={desktopTimezoneScope(state.serverUrl, user.id)} onDismiss={key => setReminders(old => old.filter(item => item.key !== key))} onOpen={open} offline={offline} notice={notice} onSwitchTimezone={async targetZone => {
+   if (offline) { notice('当前离线，切换主时区需要联网'); return false; }
+   try {
+    await api.patchSettings({ primary_timezone: targetZone });
+    await data.refresh();
+    return true;
+   } catch (error) {
+    notice((error as Error).message);
+    return false;
+   }
   }}/>
  </>;
 }
