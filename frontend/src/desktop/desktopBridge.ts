@@ -35,6 +35,10 @@ type HostWindow = Window & {
  __TAURI_INTERNALS__?: TauriInternals;
  __TAURI__?: { core?: { invoke: Invoke }; event?: { listen: (event: string, callback: (event: NativeEvent) => void) => Promise<Unlisten> } };
 };
+export function defaultDesktopServerUrl(): string {
+ const raw = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env?.VITE_DAYWHEEL_DEFAULT_SERVER_URL ?? '';
+ try { return normalizeServerUrl(raw); } catch { return ''; }
+}
 export function normalizeServerUrl(value: string): string {
  if (!value.trim()) return '';
  const url = new URL(value.trim());
@@ -70,7 +74,7 @@ export function createDesktopBridge(options: {
  const key = 'daywheel.desktop.preferences.v1';
  let saved: Partial<DesktopState> = {};
  try { saved = JSON.parse(storage.getItem(key) ?? '{}'); } catch { /* first run */ }
- let state: DesktopState = { serverUrl: '', mode: 'interactive', opacity: .88, alwaysOnTop: false, autostart: false, shortcut: 'Ctrl+Shift+D', ...saved, connectionStatus: 'connecting' };
+ let state: DesktopState = { mode: 'interactive', opacity: .88, alwaysOnTop: false, autostart: false, shortcut: 'Ctrl+Shift+D', ...saved, serverUrl: saved.serverUrl || defaultDesktopServerUrl(), connectionStatus: 'connecting' };
  const listeners = new Map<string, Set<(payload: unknown) => void>>();
  const applyEvent = (event: string, payload: unknown) => {
   if (event === 'daywheel://state-changed') state = { ...(payload as DesktopState) };

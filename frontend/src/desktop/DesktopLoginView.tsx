@@ -1,11 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CircleDashed } from 'lucide-react';
 import { api } from '../api';
 import type { User } from '../api/types';
-import type { DesktopBridge } from './desktopBridge';
+import { defaultDesktopServerUrl, type DesktopBridge } from './desktopBridge';
 
 export default function DesktopLoginView({ bridge, serverUrl, onLogin }: { bridge: DesktopBridge; serverUrl: string; onLogin: (user: User) => void }) {
- const [server, setServer] = useState(serverUrl);
+ const fallbackServer = defaultDesktopServerUrl();
+ const [server, setServer] = useState(serverUrl || fallbackServer);
+ useEffect(() => { if (!server && serverUrl) setServer(serverUrl); }, [server, serverUrl]);
  const [username, setUsername] = useState('');
  const [password, setPassword] = useState('');
  const [remember, setRemember] = useState(false);
@@ -36,7 +38,7 @@ export default function DesktopLoginView({ bridge, serverUrl, onLogin }: { bridg
   <form onSubmit={event => { event.preventDefault(); void submit(); }}>
    <fieldset disabled={busy}>
     {challenge ? <label>验证码<input autoFocus required autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={code} onChange={e => setCode(e.target.value)}/></label> : <>
-     <label>服务器地址<input type="url" placeholder="http://127.0.0.1:8000" value={server} onChange={e => { setServer(e.target.value); setUninitialized(false); }} autoComplete="url"/></label>
+     <label>服务器地址<input type="url" placeholder={fallbackServer || 'http://127.0.0.1:8000'} value={server} onChange={e => { setServer(e.target.value); setUninitialized(false); }} autoComplete="url"/></label>
      <label>用户名<input required maxLength={200} autoComplete="username" value={username} onChange={e => setUsername(e.target.value)}/></label>
      <label>密码<input required type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)}/></label>
      <label className="desktop-check"><input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)}/>记住此设备</label>

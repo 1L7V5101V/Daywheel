@@ -33,10 +33,19 @@ pub struct DesktopConfig {
     pub window_height: f64,
 }
 
+pub fn resolve_default_server_url(raw: Option<&str>) -> String {
+    raw.and_then(|value| crate::bridge::normalize_server_url(value).ok())
+        .unwrap_or_default()
+}
+
+pub fn default_server_url() -> String {
+    resolve_default_server_url(option_env!("DAYWHEEL_DEFAULT_SERVER_URL"))
+}
+
 impl Default for DesktopConfig {
     fn default() -> Self {
         Self {
-            server_url: String::new(),
+            server_url: default_server_url(),
             mode: WindowMode::Interactive,
             opacity: 0.88,
             always_on_top: false,
@@ -60,6 +69,9 @@ impl DesktopConfig {
         let mut config: Self = serde_json::from_slice(&bytes)
             .map_err(|_| "Invalid desktop configuration".to_string())?;
         config.server_url = crate::bridge::normalize_server_url(&config.server_url)?;
+        if config.server_url.is_empty() {
+            config.server_url = default_server_url();
+        }
         if !config.opacity.is_finite() {
             return Err("Invalid window opacity".into());
         }
@@ -393,5 +405,16 @@ pub(crate) mod tests {
         store.clear().unwrap();
         store.clear().unwrap();
         assert!(store.load("https://a.example").unwrap().is_none());
+    }
+
+    #[test]
+    fn resolves_optional_build_time_default_server_url() {
+        assert_eq!(resolve_default_server_url(None), "");
+        assert_eq!(resolve_default_server_url(Some("   ")), "");
+        assert_eq!(resolve_default_server_url(Some("ftp://invalid.example")), "");
+        assert_eq!(
+            resolve_default_server_url(Some("https://example.com/")),
+            "https://example.com"
+        );
     }
 }
