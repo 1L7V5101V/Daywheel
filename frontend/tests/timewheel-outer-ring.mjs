@@ -226,4 +226,61 @@ check('SVG backfill end-line preview and commit remain separate from planned sel
   nodes.find(n=>n.type==='path'&&n.props.role==='button'&&!n.props.className).props.onClick();assert.equal(h.selected.length,0);
  }finally{delete globalThis.wheelHooks;if(previous===undefined)delete process.env.TZ;else process.env.TZ=previous;}
 });
+check('SVG movable red line drag, clamp, reset to now, cancel and keyboard adjustments',()=>{
+ const previous=process.env.TZ;process.env.TZ='UTC';
+ try {
+  const h=wheelHarness();
+  const redChanges=[];
+  h.props.redLineMin=Date.parse(day+'T03:00:00Z');
+  h.props.redLineEnd=null;
+  h.props.onRedLineChange=ms=>{redChanges.push(ms);h.props.redLineEnd=ms;};
+  let nodes=h.render(),svg=nodes.find(n=>n.type==='svg');
+  let handle=nodes.find(n=>n.props?.className?.includes('red-line-handle'));
+  assert.ok(handle,'red line handle renders when redLineMin < now');
+  // Dragging red line to 06:00 commits 06:00 and renders ghost now line + preview wedge
+  handle.props.onPointerDown(h.pointer(720));
+  svg.props.onPointerMove(h.pointer(360));
+  let previewNodes=h.render();
+  assert.ok(previewNodes.find(n=>n.props?.className==='red-line-preview'));
+  assert.ok(previewNodes.find(n=>n.props?.className==='red-line-now-ghost'));
+  svg.props.onPointerUp(h.pointer(360));
+  assert.equal(redChanges[0],Date.parse(day+'T06:00:00Z'));
+  // Dragging below redLineMin clamps to redLineMin + 1000
+  nodes=h.render();handle=nodes.find(n=>n.props?.className?.includes('red-line-handle'));
+  handle.props.onPointerDown(h.pointer(360));
+  svg.props.onPointerMove(h.pointer(120));
+  svg.props.onPointerUp(h.pointer(120));
+  assert.equal(redChanges[1],Date.parse(day+'T03:00:00Z')+1000);
+  // Dragging past now commits null (restores live current time)
+  nodes=h.render();handle=nodes.find(n=>n.props?.className?.includes('red-line-handle'));
+  handle.props.onPointerDown(h.pointer(300));
+  svg.props.onPointerMove(h.pointer(780));
+  svg.props.onPointerUp(h.pointer(780));
+  assert.equal(redChanges[2],null);
+  // Cancel does not emit change
+  nodes=h.render();handle=nodes.find(n=>n.props?.className?.includes('red-line-handle'));
+  handle.props.onPointerDown(h.pointer(720));
+  svg.props.onPointerMove(h.pointer(480));
+  svg.props.onPointerCancel();
+  svg.props.onPointerUp(h.pointer(480));
+  assert.equal(redChanges.length,3);
+  // Keyboard navigation adjusts and resets
+  nodes=h.render();handle=nodes.find(n=>n.props?.className?.includes('red-line-handle'));
+  handle.props.onKeyDown({key:'ArrowLeft',shiftKey:false,preventDefault(){}});
+  assert.equal(redChanges[3],Date.parse(day+'T11:55:00Z'));
+  nodes=h.render();handle=nodes.find(n=>n.props?.className?.includes('red-line-handle'));
+  handle.props.onKeyDown({key:'ArrowRight',shiftKey:true,preventDefault(){}});
+  assert.equal(redChanges[4],Date.parse(day+'T11:56:00Z'));
+  nodes=h.render();handle=nodes.find(n=>n.props?.className?.includes('red-line-handle'));
+  handle.props.onKeyDown({key:'Escape',shiftKey:false,preventDefault(){}});
+  assert.equal(redChanges[5],null);
+  // Handle hides during backfill, disabled, or when redLineMin >= now
+  h.props.backfill={start:Date.parse(day+'T03:00:00Z'),end:Date.parse(day+'T04:00:00Z'),color:'#9CB7A0'};
+  assert.equal(h.render().find(n=>n.props?.className?.includes('red-line-handle')),undefined);
+  h.props.backfill=undefined;h.props.disabled=true;
+  assert.equal(h.render().find(n=>n.props?.className?.includes('red-line-handle')),undefined);
+  h.props.disabled=false;h.props.redLineMin=h.props.now;
+  assert.equal(h.render().find(n=>n.props?.className?.includes('red-line-handle')),undefined);
+ }finally{delete globalThis.wheelHooks;if(previous===undefined)delete process.env.TZ;else process.env.TZ=previous;}
+});
 console.log(`TimeWheel outer ring passed: ${checks} geometry, visibility, highlight, comparison and SVG interaction checks.`);

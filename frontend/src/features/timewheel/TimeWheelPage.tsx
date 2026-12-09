@@ -92,6 +92,7 @@ export default function TimeWheelPage() {
         name: string;
     } | null>(null);
     const [confirm, setConfirm] = useState<Boundary | null>(null);
+    const [redLineEnd, setRedLineEnd] = useState<number | null>(null);
     const categories = useQuery({ queryKey: ['timewheel', 'categories'], queryFn: () => timewheelApi.categories(true), staleTime: 30_000 });
     const [start, end] = dayRange(day);
     const records = useQuery({ queryKey: ['timewheel', 'records', day], queryFn: async () => ({ ...await timewheelApi.records(start, end), day }), refetchInterval: 30000, staleTime: 30_000, placeholderData: keepPreviousData });
@@ -137,6 +138,16 @@ export default function TimeWheelPage() {
     } }
     const types = categories.data?.display_order.filter(t => !t.archived_at).sort((a, b) => a.display_order - b.display_order) ?? [];
     const colorFor = (t: ActivityType) => categories.data?.categories.find(c => c.id === t.category_id)?.color ?? '#A79B8E';
+    const fixedStart = data?.first_record_start_at
+        ? Math.max(Date.parse(data.first_record_start_at), data.latest_record_end_at ? Date.parse(data.latest_record_end_at) : 0)
+        : undefined;
+    useEffect(() => { setRedLineEnd(null); }, [displayDay]);
+    useEffect(() => {
+        if (redLineEnd === null) return;
+        if (displayDay !== localDate(new Date(now)) || fixedStart === undefined || fixedStart >= redLineEnd) {
+            setRedLineEnd(null);
+        }
+    }, [redLineEnd, displayDay, now, fixedStart]);
     function begin(t?: ActivityType) { const data = records.data; if (!data)
         return; const anchor = data.first_record_start_at; const latest = data.latest_record_end_at; if (!anchor) {
         setFailed(true);
@@ -146,7 +157,26 @@ export default function TimeWheelPage() {
         setFailed(true);
         setMessage(clock(fixed) + ' 后可继续记录');
         return;
-    } setBackfill({ selection: { activity_type_id: t?.id ?? null, is_unrecorded: !t }, start: fixed, end: now, color: t ? colorFor(t) : '#DADCE0', name: t?.name ?? '未记录' }); }
+    } setRedLineEnd(null); setBackfill({ selection: { activity_type_id: t?.id ?? null, is_unrecorded: !t }, start: fixed, end: now, color: t ? colorFor(t) : '#DADCE0', name: t?.name ?? '未记录' }); }
+    function handleQuick(t: ActivityType) {
+        if (redLineEnd !== null) {
+            if (fixedStart === undefined || redLineEnd <= fixedStart) {
+                setRedLineEnd(null);
+                return;
+            }
+            void run(async () => {
+                const targetEnd = toWholeSecondIso(Math.min(redLineEnd, Date.now()));
+                await timewheelApi.backfill({
+                    activity_type_id: t.id === 'unrecorded' ? null : t.id,
+                    is_unrecorded: t.id === 'unrecorded',
+                    end_at: targetEnd,
+                });
+                setRedLineEnd(null);
+            });
+            return;
+        }
+        void run(() => t.id === 'unrecorded' ? timewheelApi.markUnrecorded() : timewheelApi.quick(t.id));
+    }
     async function submitBackfill(ms: number) { if (!backfill)
         return; const b = backfill; setBackfill(null); await run(() => timewheelApi.backfill({ ...b.selection, end_at: toWholeSecondIso(Math.min(ms, Date.now())) })); }
     async function adjust(body: Boundary) { await run(async () => { try {
@@ -171,14 +201,15 @@ export default function TimeWheelPage() {
  {data && categories.data ? <><div className="timewheel-layout"><div><TimeWheelSvg day={displayDay} now={now} records={data.records} categories={categories.data} anchor={data.first_record_start_at} disabled={busy || calendarBusy || !!confirm || records.isPlaceholderData} plannedOccurrences={calendarEvents.data?.occurrences} onSelectPlanned={openPlanned} onCreatePlanned={writable ? createPlanned : undefined} backfill={backfill ?? undefined} onBackfillEnd={(ms, commit) => { if (commit)
         void submitBackfill(ms);
     else
-        setBackfill(b => b ? { ...b, end: ms } : null); }} onSelect={s => { if (s.record) {
+        setBackfill(b => b ? { ...b, end: ms } : null); }} redLineEnd={redLineEnd} redLineMin={fixedStart} onRedLineChange={setRedLineEnd} onSelect={s => { if (s.record) {
         setModal(s);
         return;
     } void run(async () => { if (!data.first_record_start_at)
         return false; const all = await timewheelApi.records(Date.parse(data.first_record_start_at), Date.now()); const rows = all.records.sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at)); const previous = rows.filter(r => Date.parse(r.end_at) <= s.start).at(-1); const next = rows.find(r => Date.parse(r.start_at) >= s.end); setModal({ start: previous ? Date.parse(previous.end_at) : Date.parse(data.first_record_start_at!), end: next ? Math.min(Date.parse(next.start_at), Date.now()) : Date.now() }); return false; }); }} onBoundary={b => void adjust(b)}/><p className="day-total">当天已记录 <span className="font-mono-time">{duration(total)}</span></p></div>
  <div className="quick-panel">
  {highlight && <button className="schedule-highlight" disabled={scheduleLocked} onClick={() => openPlanned(highlight.occurrence)}><span className="schedule-highlight-heading"><span><Bell size={15}/>{highlight.mode === 'upcoming' ? '即将开始' : '进行中'}</span><span>{highlight.minutes} 分钟{highlight.mode === 'upcoming' ? '后开始' : '后结束'}</span></span><strong>{highlight.occurrence.title}</strong><small>{scheduleTime(highlight.occurrence)} · {highlight.occurrence.calendar_name}</small></button>}
- {types.length === 0 && <p>还没有活动，先到<Link to="/settings">设置</Link>添加一个。</p>}<div className="quick-grid">{[...types, unrecorded].map((t, index) => <QuickButton before={types[index - 1]?.id} after={types[index + 1]?.id} key={t.id} type={t} disabled={busy || !!backfill || !!confirm || records.isPlaceholderData} color={t.id === 'unrecorded' ? '#DADCE0' : colorFor(t)} onQuick={() => void run(() => t.id === 'unrecorded' ? timewheelApi.markUnrecorded() : timewheelApi.quick(t.id))} onLong={() => begin(t.id === 'unrecorded' ? undefined : t)} onMove={(id, target) => { const order = types.map(t => t.id); const from = order.indexOf(id), to = order.indexOf(target); if (from < 0 || to < 0)
+ {redLineEnd !== null && !backfill && fixedStart !== undefined && <div className="red-line-banner"><span>红线结束时间 <strong className="font-mono-time">{clock(redLineEnd)}</strong>（时长 {duration(Math.max(0, redLineEnd - fixedStart))}），点击下方活动新增</span><button type="button" className="red-line-reset" disabled={busy} onClick={() => setRedLineEnd(null)}>恢复当前时间</button></div>}
+ {types.length === 0 && <p>还没有活动，先到<Link to="/settings">设置</Link>添加一个。</p>}<div className="quick-grid">{[...types, unrecorded].map((t, index) => <QuickButton before={types[index - 1]?.id} after={types[index + 1]?.id} key={t.id} type={t} disabled={busy || !!backfill || !!confirm || records.isPlaceholderData} color={t.id === 'unrecorded' ? '#DADCE0' : colorFor(t)} onQuick={() => handleQuick(t)} onLong={() => begin(t.id === 'unrecorded' ? undefined : t)} onMove={(id, target) => { const order = types.map(t => t.id); const from = order.indexOf(id), to = order.indexOf(target); if (from < 0 || to < 0)
         return; order.splice(to, 0, ...order.splice(from, 1)); void run(() => timewheelApi.displayOrder(order.map((id, display_order) => ({ id, display_order })))); }}/>)}</div>
  {backfill && <div className="backfill-panel"><h3>补录 · {backfill.name}</h3><p className="font-mono-time">固定起点 {localInput(backfill.start).replace('T', ' ')}</p><p className="hint">拖动圆盘结束线并松手保存，或切换日期选择跨日终点。</p><label>结束日期与时间<DateInput type="datetime-local" step="1" min={localInput(backfill.start)} max={localInput(now)} value={localInput(backfill.end)} onChange={e => { const ms = Date.parse(e.target.value); if (Number.isFinite(ms))
         setBackfill({ ...backfill, end: Math.max(backfill.start, Math.min(now, ms)) }); }}/></label><div className="actions"><button disabled={busy || backfill.end <= backfill.start} onClick={() => void submitBackfill(backfill.end)}>确认补录</button><button onClick={() => setBackfill(null)}>取消</button></div></div>}

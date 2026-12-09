@@ -26,6 +26,9 @@ interface Props {
         color: string;
     };
     onBackfillEnd?: (ms: number, commit: boolean) => void;
+    redLineEnd?: number | null;
+    redLineMin?: number;
+    onRedLineChange?: (ms: number | null) => void;
     onSelect: (s: WheelSegment) => void;
     onBoundary: (b: Boundary) => void;
 }
@@ -86,7 +89,7 @@ function useWheelFill(svg: React.RefObject<SVGSVGElement | null>, day: string, f
         return () => { media.removeEventListener('change', stop); fills.current.forEach(fill => cancelAnimationFrame(fill.frame)); fills.current.clear(); renderedDay.current = null; };
     }, []);
 }
-export default function TimeWheelSvg({ day, now, records, categories, anchor, disabled, backfill, onBackfillEnd, onSelect, onBoundary, plannedOccurrences, onSelectPlanned, onCreatePlanned }: Props) {
+export default function TimeWheelSvg({ day, now, records, categories, anchor, disabled, backfill, onBackfillEnd, redLineEnd, redLineMin, onRedLineChange, onSelect, onBoundary, plannedOccurrences, onSelectPlanned, onCreatePlanned }: Props) {
     const svg = useRef<SVGSVGElement>(null);
     const [labelMetrics, setLabelMetrics] = useState<Record<string, { width: number; height: number; dx: number; dy: number }>>({});
     useLayoutEffect(() => {
@@ -110,10 +113,12 @@ export default function TimeWheelSvg({ day, now, records, categories, anchor, di
         value: number;
     } | null>(null);
     const dragRef = useRef(drag);
+    const [redLineDrag, setRedLineDrag] = useState<number | null>(null);
+    const redLineDragRef = useRef<{ value: number; atNow: boolean } | null>(null);
     const suppress = useRef(false);
     const [tip, setTip] = useState<WheelSegment | null>(null);
     const [plannedTip, setPlannedTip] = useState<OuterRingArc | null>(null);
-    useEffect(() => { setDrag(null); dragRef.current = null; setTip(null); setPlannedTip(null); }, [day]);
+    useEffect(() => { setDrag(null); dragRef.current = null; setRedLineDrag(null); redLineDragRef.current = null; setTip(null); setPlannedTip(null); }, [day]);
     useEffect(() => { setPlannedTip(null); }, [plannedOccurrences]);
     const { tracks } = layoutOuterRingTracks(plannedOccurrences ?? [], day);
     const minuteLabel = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(Math.floor(minutes % 60)).padStart(2, '0')}`;
@@ -121,16 +126,43 @@ export default function TimeWheelSvg({ day, now, records, categories, anchor, di
     const [start, end] = dayRange(day);
     const angle = (ms: number) => { const d = new Date(ms); return (d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds()) / 86400 * Math.PI * 2; };
     const at = (ms: number) => ms === end ? Math.PI * 2 : angle(ms);
+    const isToday = day === localDate(new Date(now));
+    const canMoveRedLine = isToday && !disabled && !backfill && !!onRedLineChange && redLineMin !== undefined && redLineMin < now;
+    const redLineLow = redLineMin !== undefined ? Math.min(now, Math.max(start, redLineMin + 1000)) : start;
+    const committedRedLine = isToday && redLineEnd != null && redLineMin !== undefined && redLineEnd > redLineMin ? Math.min(now, Math.max(redLineLow, redLineEnd)) : null;
+    const activeRedLine = redLineDrag ?? committedRedLine ?? now;
+    const isRedLineMoved = isToday && (redLineDrag !== null ? !redLineDragRef.current?.atNow : committedRedLine !== null);
     const preview = records.map(r => drag ? { ...r, ...(r.id === drag.left?.id ? { end_at: toWholeSecondIso(drag.value) } : {}), ...(r.id === drag.right?.id ? { start_at: toWholeSecondIso(drag.value) } : {}) } : r);
     const segments = splitDay(preview, day, anchor, now);
-    useWheelFill(svg, day, !!drag || !!backfill);
+    useWheelFill(svg, day, !!drag || !!backfill || redLineDrag !== null);
     const lookup = (r: ActivityRecord) => { for (const c of categories.categories) {
         const t = c.types.find(t => t.id === r.activity_type_id);
         if (t)
             return { name: t.name, color: c.color };
     } return { name: '已归档活动', color: '#A79B8E' }; };
-    function value(e: React.PointerEvent<SVGSVGElement>) { const rect = svg.current!.getBoundingClientRect(); let a = Math.atan2((e.clientX - rect.left) / rect.width * 420 - 210, 210 - (e.clientY - rect.top) / rect.height * 420); if (a < 0)
-        a += 2 * Math.PI; const sec = Math.round(a / (Math.PI * 2) * 1440) * 60; const d = new Date(start); d.setSeconds(sec); const reference = dragRef.current?.value ?? (backfill ? Math.max(start, Math.min(end, backfill.end)) : +d); const candidate = +d; const nearest = [candidate, candidate + (end - start), candidate - (end - start)].sort((a, b) => Math.abs(a - reference) - Math.abs(b - reference))[0]; return Math.min(now, Math.max(start, Math.min(end, nearest))); }
+    function pointerMs(e: React.PointerEvent<SVGSVGElement>, reference?: number) {
+        const rect = svg.current!.getBoundingClientRect();
+        let a = Math.atan2((e.clientX - rect.left) / rect.width * 420 - 210, 210 - (e.clientY - rect.top) / rect.height * 420);
+        if (a < 0)
+            a += 2 * Math.PI;
+        const sec = Math.round(a / (Math.PI * 2) * 1440) * 60;
+        const d = new Date(start);
+        d.setSeconds(sec);
+        const candidate = +d;
+        const ref = reference ?? candidate;
+        return [candidate, candidate + (end - start), candidate - (end - start)].sort((a, b) => Math.abs(a - ref) - Math.abs(b - ref))[0];
+    }
+    function value(e: React.PointerEvent<SVGSVGElement>) {
+        const reference = dragRef.current?.value ?? (backfill ? Math.max(start, Math.min(end, backfill.end)) : undefined);
+        const nearest = pointerMs(e, reference);
+        return Math.min(now, Math.max(start, Math.min(end, nearest)));
+    }
+    function redLinePosition(e: React.PointerEvent<SVGSVGElement>) {
+        const reference = redLineDragRef.current?.value ?? committedRedLine ?? now;
+        const nearest = pointerMs(e, reference);
+        const atNow = nearest >= now;
+        return { value: atNow ? now : Math.max(redLineLow, Math.min(end, nearest)), atNow };
+    }
     const boundaries = records.filter(r => !r.deleted_at).flatMap(r => ['start', 'end'].flatMap(side => { const ms = Date.parse(side === 'start' ? r.start_at : r.end_at); if (ms <= start || ms >= end || ms > now)
         return []; const left = side === 'end' ? r : records.find(x => x.end_at === r.start_at); const right = side === 'start' ? r : records.find(x => x.start_at === r.end_at); if (side === 'start' && left)
         return []; const low = left ? Date.parse(left.start_at) : Math.max(anchor ? Date.parse(anchor) : start, ...records.filter(x => Date.parse(x.end_at) <= ms && x.id !== r.id).map(x => Date.parse(x.end_at))); const high = Math.min(now, right ? Date.parse(right.end_at) : Math.min(now, ...records.filter(x => Date.parse(x.start_at) >= ms && x.id !== r.id).map(x => Date.parse(x.start_at)))); return [{ ms, left, right, low, high }]; }));
@@ -139,6 +171,11 @@ export default function TimeWheelSvg({ day, now, records, categories, anchor, di
         const next = { ...dragRef.current, value: Math.max(dragRef.current.low, Math.min(dragRef.current.high, value(e))) };
         dragRef.current = next;
         setDrag(next);
+    }
+    else if (redLineDragRef.current) {
+        const next = redLinePosition(e);
+        redLineDragRef.current = next;
+        setRedLineDrag(next.value);
     }
     else if (backfill && e.buttons)
         onBackfillEnd?.(Math.max(backfill.start, Math.min(now, value(e))), false); }} onPointerDown={e => { if (backfill && !disabled) {
@@ -152,8 +189,16 @@ export default function TimeWheelSvg({ day, now, records, categories, anchor, di
         setTimeout(() => { suppress.current = false; }, 0);
         onBoundary({ left_record_id: d.left?.id, right_record_id: d.right?.id, new_boundary_at: toWholeSecondIso(d.value) });
     }
+    else if (redLineDragRef.current) {
+        const d = redLineDragRef.current;
+        redLineDragRef.current = null;
+        setRedLineDrag(null);
+        suppress.current = true;
+        setTimeout(() => { suppress.current = false; }, 0);
+        onRedLineChange?.(d.atNow ? null : d.value);
+    }
     else if (backfill && !disabled)
-        onBackfillEnd?.(Math.max(backfill.start, value(e)), true); }} onPointerCancel={() => { dragRef.current = null; setDrag(null); }}>
+        onBackfillEnd?.(Math.max(backfill.start, value(e)), true); }} onPointerCancel={() => { dragRef.current = null; setDrag(null); redLineDragRef.current = null; setRedLineDrag(null); }}>
  <circle cx="210" cy="210" r="136" fill="var(--surface)" stroke="var(--line)"/>
  <g onPointerDown={e => e.stopPropagation()} onPointerUp={e => e.stopPropagation()}>
   <path className="planned-ring-background" d={ringArcPath(210, 210, 144, 176, 0, Math.PI * 2)} fillRule="evenodd" aria-label="点击外圈空白处添加日程" onClick={e => {
@@ -180,10 +225,56 @@ export default function TimeWheelSvg({ day, now, records, categories, anchor, di
   const edge = point(at(segment.end), 135);
   return <line key={segment.end} className="wheel-separator" x1="210" y1="210" x2={edge.x} y2={edge.y} stroke={`color-mix(in srgb, ${color} 35%, #fff)`} strokeWidth="5"/>;
  })}</g>
+ {isRedLineMoved && redLineMin !== undefined && activeRedLine > Math.max(start, redLineMin) && <path className="red-line-preview" d={wedge(at(Math.max(start, redLineMin)), at(Math.min(end, activeRedLine)))} fill="#bb5558" fillOpacity=".14" pointerEvents="none"/>}
  {backfill && Math.min(end, backfill.end) > Math.max(start, backfill.start) && <path d={wedge(at(Math.max(start, backfill.start)), at(Math.min(end, backfill.end)))} fill={backfill.color} opacity=".6" stroke="var(--focus)" strokeWidth="2" pointerEvents="none"/>}
  {Array.from({ length: 24 }, (_, h) => { const a = h / 24 * Math.PI * 2, p = point(a, 197), from = point(a, 178), to = point(a, 183); return <g key={h} pointerEvents="none"><line x1={from.x} y1={from.y} x2={to.x} y2={to.y} stroke="var(--line)"/><text x={p.x} y={p.y + 4} textAnchor="middle" className="wheel-hour">{String(h).padStart(2, '0')}</text></g>; })}
  {!disabled && !backfill && boundaries.map(b => { const p = point(at(b.ms), 132); return <g key={b.ms} className="boundary-handle" transform={`translate(${p.x} ${p.y}) rotate(${at(b.ms) * 180 / Math.PI})`} aria-label={`拖动 ${clock(b.ms)} 边界`} onPointerDown={e => { e.preventDefault(); e.stopPropagation(); svg.current!.setPointerCapture(e.pointerId); const d = { ...b, value: b.ms }; dragRef.current = d; setDrag(d); }}><rect x="-12" y="-14" width="24" height="28" rx="4" fill="transparent" stroke="none" pointerEvents="all"/></g>; })}
  {backfill && backfill.end >= start && backfill.end <= end && (() => { const p = point(at(backfill.end)); return <line x1="210" y1="210" x2={p.x} y2={p.y} stroke="var(--focus)" strokeWidth="4"/>; })()}
- {day === localDate(new Date(now)) && (() => { const p = point(angle(now), 178); return <line x1="210" y1="210" x2={p.x} y2={p.y} stroke="#bb5558" strokeWidth="2" strokeDasharray="5 4" pointerEvents="none"/>; })()}
- </svg><div className="wheel-detail" aria-live="polite">{drag ? <>{clock(drag.value)} · {drag.left && duration(drag.value - Date.parse(drag.left.start_at))} / {drag.right && duration(Date.parse(drag.right.end_at) - drag.value)}</> : plannedTip ? plannedLabel(plannedTip) : tip?.record ? <>{lookup(tip.record).name} <span className="font-mono-time">{clock(tip.record.start_at)}–{clock(tip.record.end_at)}</span> · {duration(Date.parse(tip.record.end_at) - Date.parse(tip.record.start_at))}</> : null}</div></div>;
+ {isToday && (() => {
+  const redAngle = at(activeRedLine);
+  const redP = point(redAngle, 178);
+  const nowP = point(angle(now), 178);
+  return <>
+   {isRedLineMoved && <line className="red-line-now-ghost" x1="210" y1="210" x2={nowP.x} y2={nowP.y} stroke="#bb5558" strokeOpacity=".32" strokeWidth="1.5" strokeDasharray="2 4" pointerEvents="none"/>}
+   <line x1="210" y1="210" x2={redP.x} y2={redP.y} stroke="#bb5558" strokeWidth={isRedLineMoved ? '2.5' : '2'} strokeDasharray="5 4" pointerEvents="none"/>
+   {canMoveRedLine && <g
+    className={'red-line-handle' + (redLineDrag !== null ? ' is-dragging' : '') + (isRedLineMoved ? ' is-moved' : '')}
+    transform={`translate(210 210) rotate(${redAngle * 180 / Math.PI})`}
+    role="slider"
+    tabIndex={0}
+    aria-label={`拖动红线设置新增活动结束时间，当前 ${clock(activeRedLine)}`}
+    aria-valuemin={Math.floor((redLineLow - start) / 60000)}
+    aria-valuemax={Math.floor((now - start) / 60000)}
+    aria-valuenow={Math.floor((activeRedLine - start) / 60000)}
+    aria-valuetext={clock(activeRedLine)}
+    onPointerDown={e => {
+     e.preventDefault();
+     e.stopPropagation();
+     svg.current!.setPointerCapture(e.pointerId);
+     const initial = { value: activeRedLine, atNow: !isRedLineMoved };
+     redLineDragRef.current = initial;
+     setRedLineDrag(initial.value);
+    }}
+    onKeyDown={e => {
+     const step = e.shiftKey ? 60000 : 300000;
+     if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const next = activeRedLine + step;
+      onRedLineChange?.(next >= now ? null : next);
+     } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      const next = Math.max(redLineLow, activeRedLine - step);
+      onRedLineChange?.(next >= now ? null : next);
+     } else if (e.key === 'Escape' || e.key === 'End') {
+      e.preventDefault();
+      onRedLineChange?.(null);
+     }
+    }}>
+    <rect x="-12" y="-186" width="24" height="162" rx="12" fill="transparent" stroke="none" pointerEvents="all"/>
+    <circle className="red-line-knob" cx="0" cy="-178" r={redLineDrag !== null ? '7' : '5.5'}/>
+    <title>拖动红线调整新增活动结束时间</title>
+   </g>}
+  </>;
+ })()}
+ </svg><div className="wheel-detail" aria-live="polite">{drag ? <>{clock(drag.value)} · {drag.left && duration(drag.value - Date.parse(drag.left.start_at))} / {drag.right && duration(Date.parse(drag.right.end_at) - drag.value)}</> : redLineDrag !== null && redLineMin !== undefined ? <>红线结束时间 <span className="font-mono-time">{clock(redLineDrag)}</span> · 时长 {duration(Math.max(0, redLineDrag - redLineMin))}</> : plannedTip ? plannedLabel(plannedTip) : tip?.record ? <>{lookup(tip.record).name} <span className="font-mono-time">{clock(tip.record.start_at)}–{clock(tip.record.end_at)}</span> · {duration(Date.parse(tip.record.end_at) - Date.parse(tip.record.start_at))}</> : isRedLineMoved && redLineMin !== undefined ? <>红线终点 <span className="font-mono-time">{clock(activeRedLine)}</span> · 时长 {duration(Math.max(0, activeRedLine - redLineMin))} · 点击活动新增</> : null}</div></div>;
 }

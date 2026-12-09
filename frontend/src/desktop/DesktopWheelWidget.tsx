@@ -26,14 +26,42 @@ export default function DesktopWheelWidget({ snapshot, categories, occurrences, 
 }) {
  const day = localDate(new Date(now));
  const [backfill, setBackfill] = useState<(Selection & { end: number; color: string }) | null>(null);
+ const [redLineEnd, setRedLineEnd] = useState<number | null>(null);
  const unrecorded = unrecordedMinutes(snapshot, day, now);
  const next = desktopNextEvent(occurrences, day, now);
  const activeTypes = categories.display_order.filter(type => !type.archived_at && !type.archived_with_category);
  const start = Math.max(snapshot.first_record_start_at ? Date.parse(snapshot.first_record_start_at) : now, ...snapshot.records.filter(r => !r.deleted_at).map(r => Date.parse(r.end_at)));
+ useEffect(() => {
+  if (redLineEnd !== null && (!snapshot.first_record_start_at || start >= redLineEnd || backfill)) {
+   setRedLineEnd(null);
+  }
+ }, [redLineEnd, snapshot.first_record_start_at, start, backfill]);
  function long(selection: Selection, color: string) {
   if (!snapshot.first_record_start_at) { notice('先单击一个活动开始记录'); return; }
   if (start >= now) { notice('占位期结束后可继续记录'); return; }
+  setRedLineEnd(null);
   setBackfill({ ...selection, color, end: now });
+ }
+ async function quickSelect(selection: Selection) {
+  if (redLineEnd !== null) {
+   if (!snapshot.first_record_start_at || redLineEnd <= start) {
+    setRedLineEnd(null);
+    return;
+   }
+   const ok = await onIntent('timewheel.backfill', {
+    activity_type_id: selection.activity_type_id,
+    is_unrecorded: selection.is_unrecorded,
+    end_at: toWholeSecondIso(Math.min(redLineEnd, now)),
+   });
+   if (ok) setRedLineEnd(null);
+   return;
+  }
+  if (selection.is_unrecorded) {
+   if (!snapshot.first_record_start_at) notice('先单击一个活动开始记录');
+   else void onIntent('timewheel.mark_unrecorded', {});
+   return;
+  }
+  void onIntent('timewheel.quick', { activity_type_id: selection.activity_type_id });
  }
  async function commit() {
   if (backfill && backfill.end > start && await onIntent('timewheel.backfill', { activity_type_id: backfill.activity_type_id, is_unrecorded: backfill.is_unrecorded, end_at: toWholeSecondIso(backfill.end) })) setBackfill(null);
@@ -42,6 +70,9 @@ export default function DesktopWheelWidget({ snapshot, categories, occurrences, 
   <TimeWheelSvg day={day} now={now} records={snapshot.records} categories={categories} anchor={snapshot.first_record_start_at} disabled={busy}
    plannedOccurrences={occurrences} onSelectPlanned={onOpenCalendar} onCreatePlanned={onOpenCalendar}
    onSelect={onHistory} onBoundary={onHistory}
+   redLineEnd={redLineEnd}
+   redLineMin={snapshot.first_record_start_at && start < now ? start : undefined}
+   onRedLineChange={setRedLineEnd}
    backfill={backfill ? { start, end: backfill.end, color: backfill.color } : undefined}
    onBackfillEnd={ms => setBackfill(old => old ? { ...old, end: Math.max(start, Math.min(ms, now)) } : null)}/>
   <p className="desktop-unrecorded" data-testid="unrecorded">{unrecorded === null ? '单击第一个活动，开始今天的记录' : <>待记录 <span className="font-mono-time">{unrecorded}m</span></>}</p>
@@ -50,11 +81,12 @@ export default function DesktopWheelWidget({ snapshot, categories, occurrences, 
    <label>补录截至<input type="datetime-local" step="1" required min={localInput(start + 1000)} max={localInput(now)} value={localInput(backfill.end)} onChange={e => { const value = +new Date(e.target.value); if (Number.isFinite(value)) setBackfill({ ...backfill, end: value }); }}/></label>
    <small>拖动圆盘选择结束时间</small><div><button type="submit" disabled={busy || backfill.end <= start}>确认补录</button><button type="button" onClick={() => setBackfill(null)}>取消</button></div>
   </form> : <>
+   {redLineEnd !== null && <div className="desktop-red-line-banner"><span>红线终点 <strong className="font-mono-time">{clock(redLineEnd)}</strong></span><button type="button" disabled={busy} onClick={() => setRedLineEnd(null)}>恢复当前</button></div>}
    <div className="desktop-quick-grid" aria-label="快捷活动">
-    {activeTypes.map(type => { const color = categories.categories.find(category => category.id === type.category_id)?.color ?? '#A79B8E'; return <QuickActivity key={type.id} name={type.name} color={color} disabled={busy} onQuick={() => void onIntent('timewheel.quick', { activity_type_id: type.id })} onLong={() => long({ activity_type_id: type.id, is_unrecorded: false }, color)}/>; })}
-    <QuickActivity name="未记录" color="#DADCE0" unrecorded disabled={busy} onQuick={() => { if (!snapshot.first_record_start_at) notice('先单击一个活动开始记录'); else void onIntent('timewheel.mark_unrecorded', {}); }} onLong={() => long({ activity_type_id: null, is_unrecorded: true }, '#DADCE0')}/>
+    {activeTypes.map(type => { const color = categories.categories.find(category => category.id === type.category_id)?.color ?? '#A79B8E'; return <QuickActivity key={type.id} name={type.name} color={color} disabled={busy} onQuick={() => void quickSelect({ activity_type_id: type.id, is_unrecorded: false })} onLong={() => long({ activity_type_id: type.id, is_unrecorded: false }, color)}/>; })}
+    <QuickActivity name="未记录" color="#DADCE0" unrecorded disabled={busy} onQuick={() => void quickSelect({ activity_type_id: null, is_unrecorded: true })} onLong={() => long({ activity_type_id: null, is_unrecorded: true }, '#DADCE0')}/>
    </div>
-   <p className="desktop-hint">单击记录 · 长按 / Shift+Enter 补录</p>
+   <p className="desktop-hint">单击记录 · 长按 / Shift+Enter 补录 · 拖动红线定终点</p>
   </>}
  </section>;
 }
