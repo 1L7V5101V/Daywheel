@@ -21,6 +21,7 @@ import { upcomingAndTodayEvents } from '../../components/shared/timewheelOuterRi
 import { computeRescheduledRange, occurrenceKey } from '../../lib/calendarGrid';
 import { useCalendarEventEditor } from '../calendar/useCalendarEventEditor';
 import PlannedComparisonPanel from './PlannedComparisonPanel';
+import DailyStatsCard from './DailyStatsCard';
 function QuickButton({ type, disabled, color, onQuick, onLong, onMove, before, after }: {
     type: ActivityType;
     disabled: boolean;
@@ -217,6 +218,7 @@ export default function TimeWheelPage() {
  <section className="wheel-schedules" aria-busy={calendarEvents.isFetching} aria-labelledby="wheel-schedules-title"><header><h2 id="wheel-schedules-title">{scheduleDay === localDate(new Date(now)) ? '今日日程' : '当日日程'}</h2><button disabled={!writable || scheduleLocked} onClick={() => createPlanned()}>+ 添加日程</button></header>
  {calendarEvents.isPending && !calendarEvents.data ? <p className="schedule-empty" role="status">正在读取日程…</p> : todayList.length === 0 ? <p className="schedule-empty">{calendarEvents.error ? '日程暂时无法显示，请重试。' : '当天还没有日程。'}</p> : <ul className="wheel-schedule-list">{todayList.map(item => <li key={occurrenceKey(item)}><button disabled={scheduleLocked} onClick={() => openPlanned(item)}><i className="schedule-color-bar" style={{ background: item.color }}/><span><time>{scheduleTime(item)}</time><strong>{item.title}</strong><small>{item.calendar_name}{item.read_only && ' · 只读'}</small></span><ChevronRight size={16}/></button></li>)}</ul>}
  </section></div></div>
+ <DailyStatsCard day={displayDay} now={now} records={data.records} categories={categories.data} anchor={data.first_record_start_at}/>
  <PlannedComparisonPanel data={comparison.data} pending={comparison.isFetching} error={comparison.error} onRetry={() => void comparison.refetch()}/>
  {modal && <RecordModal record={modal.record} start={modal.record ? Date.parse(modal.record.start_at) : modal.start} end={modal.record ? Date.parse(modal.record.end_at) : modal.end} categories={categories.data} onClose={() => setModal(null)} onSaved={refresh}/>}
  {confirm && <SqueezeDialog label={(() => { const r = data.records.find(r => r.id === confirm.confirm_delete_record_id); return r ? `${localInput(r.start_at).replace('T', ' ')} 至 ${localInput(r.end_at).replace('T', ' ')}` : '被挤掉的相邻记录'; })()} onCancel={() => { setConfirm(null); setMessage('已取消，边界未保存'); }} onConfirm={() => { const b = confirm; setConfirm(null); void adjust(b); }}/>}
