@@ -41,6 +41,34 @@ for (const width of [1440, 390]) {
    await (locator ?? page).screenshot({ path: `${process.env.DAYWHEEL_REVIEW_DIR}/${width}-${name}.png` });
   }
 
+  test('switch drags, time reels and checkboxes keep edits local until save', async ({ page }) => {
+   await page.goto('http://127.0.0.1:5174/settings');
+   const toggle = page.getByRole('switch', { name: '启用免打扰' });
+   await toggle.scrollIntoViewIfNeeded();
+   const box = await toggle.boundingBox();
+   await page.mouse.move(box.x + 12, box.y + 15);
+   await page.mouse.down();
+   await page.mouse.move(box.x + 42, box.y + 15, { steps: 5 });
+   await page.mouse.up();
+   await expect(toggle).toBeChecked();
+   await page.mouse.move(box.x + 28, box.y + 15);
+   await page.mouse.down();
+   await page.mouse.move(box.x + 44, box.y + 15, { steps: 5 });
+   await page.mouse.up();
+   await expect(toggle).toBeChecked();
+   await page.getByRole('button', { name: '打开时间选择器' }).first().click();
+   const picker = page.getByRole('dialog', { name: '选择时间' });
+   await picker.getByRole('spinbutton', { name: '时' }).press('ArrowUp');
+   await picker.getByRole('button', { name: '完成' }).click();
+   await expect(page.getByLabel('免打扰开始', { exact: true })).toHaveValue('00:00');
+   const archived = page.getByRole('checkbox', { name: '显示归档' });
+   await archived.check();
+   await expect(archived).toBeChecked();
+   await archived.press('Space');
+   await expect(archived).not.toBeChecked();
+   expect(writes).toHaveLength(0);
+  });
+
   test('compact settings preserve editing, adding, archive, restore and menu dismissal', async ({ page }) => {
    await page.goto('http://127.0.0.1:5174/settings');
    const panel = page.locator('.classification-panel');

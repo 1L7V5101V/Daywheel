@@ -105,6 +105,8 @@ console.log('Calendar contracts passed: Google OAuth/status/sync/disconnect/time
 
 // Exercise Settings actions without a browser, including the destructive-action confirmation.
 const panelSource = (await read('../src/features/settings/GoogleCalendarPanel.tsx'))
+ .replace("import Button from '../../components/shared/Button';", "const Button = 'button';")
+ .replace("import { Checkbox } from '../../components/shared/ChoiceControls';", "const Checkbox = 'input';")
  .replace("import { useEffect, useRef, useState } from 'react';", 'const { useEffect, useRef, useState } = globalThis.googlePanelHooks;')
  .replace("import { useQuery } from '@tanstack/react-query';", 'const { useQuery } = globalThis.googlePanelHooks;')
  .replace("import { useSearchParams } from 'react-router-dom';", 'const { useSearchParams } = globalThis.googlePanelHooks;')
