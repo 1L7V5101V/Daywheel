@@ -1,6 +1,7 @@
-import { useId, useLayoutEffect, useRef, useState, type SelectHTMLAttributes } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type SelectHTMLAttributes } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown } from 'lucide-react';
+import GlassSurface from './GlassSurface';
 
 type Choice = { value: string; label: string; disabled: boolean; group: string };
 
@@ -37,11 +38,18 @@ export default function Select({ children, className = '', onChange, onKeyDown, 
   const position = () => {
    const bounds = native.getBoundingClientRect(), width = Math.min(Math.max(bounds.width, 180), innerWidth - 24);
    element.style.width = width + 'px';
-   element.style.left = Math.max(12, Math.min(bounds.left, innerWidth - width - 12)) + 'px';
+   const left = Math.max(12, Math.min(bounds.left, innerWidth - width - 12));
+   element.style.left = left + 'px';
    const below = innerHeight - bounds.bottom - 20, above = bounds.top - 20, down = below >= Math.min(element.scrollHeight, 240) || below >= above;
    element.style.setProperty('--menu-height', Math.max(48, Math.min(320, down ? below : above)) + 'px');
-   const height = element.getBoundingClientRect().height;
-   element.style.top = Math.max(12, down ? bounds.bottom + 6 : bounds.top - height - 6) + 'px';
+   const height = element.offsetHeight;
+   const top = Math.max(12, down ? bounds.bottom + 6 : bounds.top - height - 6);
+   element.style.top = top + 'px';
+   // Grow the popup from the actual field, including when it opens above or near a screen edge.
+   element.style.setProperty('--anchor-x', bounds.left - left + 'px');
+   element.style.setProperty('--anchor-y', bounds.top - top + 'px');
+   element.style.setProperty('--anchor-width', String(bounds.width / width));
+   element.style.setProperty('--anchor-height', String(bounds.height / Math.max(height, 1)));
   };
   position();
   const option = element.querySelector<HTMLElement>('[aria-selected=true]:not(:disabled)') ?? element.querySelector<HTMLElement>('[role=option]:not(:disabled)');
@@ -54,7 +62,8 @@ export default function Select({ children, className = '', onChange, onKeyDown, 
    onKeyDown?.(event);
    if (!event.defaultPrevented && ['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(event.key)) { event.preventDefault(); show(); }
   }}>{children}</select><ChevronDown size={17} aria-hidden="true"/>
-  {host && createPortal(<div ref={panel} id={id} popover="auto" className="select-popover" onToggle={event => setOpen(event.newState === 'open')} onClick={event => event.stopPropagation()}>
+  {host && createPortal(<div ref={panel} id={id} popover="auto" data-glass-host="" className="select-popover" onToggle={event => setOpen(event.newState === 'open')} onClick={event => event.stopPropagation()}>
+   {open && <GlassSurface tint={0.65} blur={10.25}/>}
    <div className="select-options" role="listbox" aria-label={(props['aria-label'] ?? label ?? '') + '选项'} onKeyDown={event => {
     const options = Array.from(panel.current!.querySelectorAll<HTMLButtonElement>('[role=option]:not(:disabled)')), index = options.indexOf(document.activeElement as HTMLButtonElement);
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
@@ -66,7 +75,7 @@ export default function Select({ children, className = '', onChange, onKeyDown, 
      event.preventDefault(); search.current = (Date.now() - searchAt.current > 700 ? '' : search.current) + event.key.toLocaleLowerCase(); searchAt.current = Date.now();
      options.find(option => option.textContent?.trim().toLocaleLowerCase().startsWith(search.current))?.focus();
     }
-   }}>{choices.map((option, index) => <div key={index}>{option.group && option.group !== choices[index - 1]?.group && <div className="select-group">{option.group}</div>}<button type="button" role="option" aria-selected={option.value === selected} disabled={option.disabled} tabIndex={option.value === selected ? 0 : -1} onClick={() => commit(option.value)}><span>{option.label}</span>{option.value === selected && <Check size={17} aria-hidden="true"/>}</button></div>)}</div>
+   }}>{choices.map((option, index) => <div key={index}>{option.group && option.group !== choices[index - 1]?.group && <div className="select-group">{option.group}</div>}<button type="button" role="option" style={{ '--glass-i': Math.min(index, 12) } as CSSProperties} aria-selected={option.value === selected} disabled={option.disabled} tabIndex={option.value === selected ? 0 : -1} onClick={() => commit(option.value)}><span>{option.label}</span>{option.value === selected && <Check size={17} aria-hidden="true"/>}</button></div>)}</div>
   </div>, host)}
  </span>;
 }

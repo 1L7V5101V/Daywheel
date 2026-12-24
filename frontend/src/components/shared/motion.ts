@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
+import { mix, sampleSpringProgress, soft } from './d3motion';
 
-export const motionAllowed = () => !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const motionAllowed = () => true;
 
 /** Replace an in-flight transition so rapid navigation always follows the latest action. */
 export function useContentMotion(ref: RefObject<HTMLElement | null>, key: string, order = 0) {
@@ -10,15 +11,17 @@ export function useContentMotion(ref: RefObject<HTMLElement | null>, key: string
   previous.current = { key, order };
   if (old.key === key || !ref.current || !motionAllowed()) return;
   const mobile = window.matchMedia('(pointer: coarse)').matches;
-  const distance = (order < old.order ? -1 : 1) * (mobile ? 10 : 20);
-  const animation = ref.current.animate([
-   { opacity: 0.3, transform: `translateX(${distance}px)` },
-   { opacity: 1, transform: 'translateX(0)' },
-  ], { duration: mobile ? 200 : 280, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
-  const media = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const cancel = () => animation.cancel();
-  media.addEventListener('change', cancel);
-  return () => { animation.cancel(); media.removeEventListener('change', cancel); };
+  const distance = (order < old.order ? -1 : 1) * (mobile ? 10 : 18);
+  const duration = mobile ? 210 : 290;
+  const samples = sampleSpringProgress('soft', duration, 18);
+  const keyframes: Keyframe[] = samples.map((p, idx) => {
+   const t = idx / (samples.length - 1);
+   const x = mix(distance, 0, p);
+   const opacity = mix(0.25, 1, soft(t));
+   return { opacity: Number(opacity.toFixed(3)), transform: `translate3d(${x.toFixed(2)}px, 0, 0)` };
+  });
+  const animation = ref.current.animate(keyframes, { duration, easing: 'linear' });
+  return () => { animation.cancel(); };
  }, [ref, key, order]);
 }
 
@@ -41,9 +44,6 @@ export function useDialogClose(ref: RefObject<HTMLDialogElement | null>, onClose
    { opacity: 1, transform: 'translateY(0) scale(1)' },
    { opacity: 0, transform: 'translateY(8px) scale(0.98)' },
   ], { duration: 140, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' });
-  const media = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const finish = () => animation.current?.finish();
-  media.addEventListener('change', finish);
-  void animation.current.finished.then(() => { dialog.close(); onClose(); }, () => {}).finally(() => media.removeEventListener('change', finish));
+  void animation.current.finished.then(() => { dialog.close(); onClose(); }, () => {});
  };
 }

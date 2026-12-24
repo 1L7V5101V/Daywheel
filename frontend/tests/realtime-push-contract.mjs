@@ -114,11 +114,14 @@ let hookState,hookIndex,deliver,resolveSnooze,rejectSnooze;
 const snoozes=[],uiInvalidations=[];
 const hooks={
  useState(initial){const state=hookState,index=hookIndex++;if(!Object.hasOwn(state,index))state[index]=initial;return [state[index],value=>{state[index]=typeof value==='function'?value(state[index]):value;}];},
+ useRef(initial){const state=hookState,index=hookIndex++;if(!Object.hasOwn(state,index))state[index]={current:initial};return state[index];},
  useEffect(effect){const index=hookIndex++;if(!Object.hasOwn(hookState,index)){hookState[index]=true;effect();}},
 };
 const jsx=(type,props)=>({type,props});
 const dependencies={
  react:hooks,'react/jsx-runtime':{jsx,jsxs:jsx},'react-router-dom':{Link:'a'},'lucide-react':{X:'svg'},
+ '../shared/GlassSurface':{default:()=>null},
+ '../shared/glassEffects':{triggerGather:()=>()=>{}},
  '../../api/realtime':{...realtime,connectRealtime:(_cache,onReminder)=>{deliver=onReminder;return ()=>{};}},
  '../../api/client':{queryClient:{invalidateQueries:filters=>uiInvalidations.push(filters)}},
  '../../api/calendar':{calendarFailure,calendarApi:{snoozeReminder:(id,body)=>{snoozes.push({id,body});return new Promise((resolve,reject)=>{resolveSnooze=resolve;rejectSnooze=reject;});}}},

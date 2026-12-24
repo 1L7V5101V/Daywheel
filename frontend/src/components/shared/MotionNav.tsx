@@ -1,11 +1,19 @@
-import { useLayoutEffect, useRef, type HTMLAttributes } from 'react';
+import { lazy, Suspense, useLayoutEffect, useRef, type HTMLAttributes } from 'react';
 import { motionAllowed } from './motion';
+import { sampleDualEdgeSpringKeyframes } from './d3motion';
+
+const GlassLens = lazy(() => import('../../vendor/liquid-glass/glass-lens')
+ .then(module => ({ default: module.GlassLens }))
+ .catch(() => ({ default: () => <></> })));
 
 type Rect = { x: number; y: number; width: number; height: number };
 // Module view headers remount on navigation. Retain only their last indicator geometry.
 const positions = new Map<string, { selected: string; rect: Rect }>();
 
-export default function MotionNav({ as: Element = 'nav', selected, memoryKey, className = '', children, ...props }: HTMLAttributes<HTMLElement> & { as?: 'nav' | 'div'; selected: string; memoryKey?: string }) {
+const ITEM_SELECTOR = ':scope > :is(a, button)';
+const SELECTED_SELECTOR = ':scope > :is(.active, [aria-pressed="true"], [aria-selected="true"])';
+
+export default function MotionNav({ as: Element = 'nav', selected, memoryKey, segmented = false, className = '', children, ...props }: HTMLAttributes<HTMLElement> & { as?: 'nav' | 'div'; selected: string; memoryKey?: string; segmented?: boolean }) {
  const root = useRef<HTMLElement>(null), indicator = useRef<HTMLSpanElement>(null);
  const animation = useRef<Animation | null>(null);
  const previous = useRef<{ selected: string; rect: Rect } | undefined>(memoryKey ? positions.get(memoryKey) : undefined);
@@ -25,10 +33,10 @@ export default function MotionNav({ as: Element = 'nav', selected, memoryKey, cl
    plate.dataset.ready = 'true';
    nav.dataset.motionReady = 'true';
    if (animate && old && old.selected !== selected && from && motionAllowed()) {
-    animation.current = plate.animate([
-     { transform: `translate(${from.x}px, ${from.y}px) scale(${from.width / next.width}, ${from.height / next.height})` },
-     { transform: `translate(${next.x}px, ${next.y}px) scale(1, 1)` },
-    ], { duration: 300, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+    // D3 Motion Rubber Dock: dual-edge lead (620/36) + trail (190/19) spring stretch.
+    const duration = segmented ? 340 : 320;
+    const keyframes = sampleDualEdgeSpringKeyframes(from, next, { durationMs: duration, frames: 26, segmented });
+    animation.current = plate.animate(keyframes, { duration, easing: 'linear' });
    }
    previous.current = { selected, rect: next };
    if (memoryKey) positions.set(memoryKey, previous.current);
@@ -37,10 +45,33 @@ export default function MotionNav({ as: Element = 'nav', selected, memoryKey, cl
   const observer = new ResizeObserver(() => measure(false));
   observer.observe(nav);
   Array.from(nav.children).filter(child => child !== plate).forEach(child => observer.observe(child));
-  const media = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const cancel = () => animation.current?.cancel();
-  media.addEventListener('change', cancel);
-  return () => { observer.disconnect(); media.removeEventListener('change', cancel); };
- }, [selected, memoryKey]);
- return <Element {...props} ref={element => { root.current = element; }} className={'motion-nav ' + className}><span ref={indicator} className="motion-nav-indicator" aria-hidden="true"/>{children}</Element>;
+  return () => { observer.disconnect(); };
+ }, [selected, memoryKey, segmented]);
+ return <Element {...props} ref={element => { root.current = element; }} className={'motion-nav ' + (segmented ? 'segmented ' : '') + className}
+  onKeyDown={event => {
+   props.onKeyDown?.(event);
+   if (!segmented || event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey) return;
+   const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+   if (!step && event.key !== 'Home' && event.key !== 'End') return;
+   const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(':scope > :is(a,button:not(:disabled))'));
+   const current = tabs.indexOf(event.target as HTMLElement);
+   if (current < 0) return;
+   event.preventDefault();
+   const next = tabs[step ? (current + step + tabs.length) % tabs.length : event.key === 'Home' ? 0 : tabs.length - 1];
+   next.focus({ preventScroll: true });
+   next.click();
+  }}>
+  {!className.includes('bottom-nav') && (
+   <Suspense fallback={null}>
+    <GlassLens
+     value={selected}
+     itemSelector={ITEM_SELECTOR}
+     selectedSelector={SELECTED_SELECTOR}
+     highlightSelector=".motion-nav-indicator"
+    />
+   </Suspense>
+  )}
+  <span ref={indicator} className="motion-nav-indicator" data-glass-lens-skip="" aria-hidden="true"/>
+  {children}
+ </Element>;
 }

@@ -1,12 +1,14 @@
-/* Shared press feedback and navigation motion for Web and desktop. */
+/* Shared press feedback and navigation motion for Web and desktop (D3 Motion Pro springs). */
 :root{
- --motion-press:90ms;
+ --motion-press:85ms;
  --motion-feedback:180ms;
- --motion-enter:260ms;
+ --motion-enter:280ms;
  --motion-exit:140ms;
  --motion-ease:cubic-bezier(.16,1,.3,1);
- --motion-spring:cubic-bezier(.22,1.4,.36,1);
+ --motion-spring:linear(0,0.009,0.035 2.1%,0.141,0.281 6.7%,0.723 12.9%,0.938 16.7%,1.017,1.077,1.121,1.149 24.3%,1.159,1.163,1.161,1.154 29.9%,1.129 32.8%,1.051 39.6%,1.017 43.1%,0.991,0.977 51%,0.974 53.8%,0.975 57.1%,0.997 69.8%,1.003 76.9%,1.004 83.8%,1);
+ --motion-soft:cubic-bezier(.22,1,.36,1);
 }
+.magnetic-label{display:inline-flex;align-items:center;justify-content:center;gap:inherit;will-change:transform}
 
 /* The indicator moves underneath controls without moving their hit areas. */
 :where(.motion-nav){position:relative}
@@ -23,38 +25,38 @@
 #page-content{outline:none;min-width:0}
 .calendar-view-content{min-width:0}
 
-@media(prefers-reduced-motion:no-preference){
- button{touch-action:manipulation}
- button:active:not(:disabled){scale:.95;transition-duration:var(--motion-press)}
- button{transition:background-color var(--motion-feedback),color var(--motion-feedback),box-shadow var(--motion-feedback),scale var(--motion-feedback) var(--motion-spring),transform var(--motion-feedback) var(--motion-ease),opacity var(--motion-feedback) var(--motion-ease)}
- .todo-row:active:not(:disabled),.journal-card-body:active:not(:disabled){scale:.985}
- .quick-activity:active:not(:disabled){scale:.96}
- .sidebar nav a,.bottom-nav a,.timewheel-views a,.journal-views a{transition:scale var(--motion-feedback) var(--motion-spring)}
- .sidebar nav a:active,.bottom-nav a:active,.timewheel-views a:active,.journal-views a:active{scale:.95}
- .bottom-nav a.active svg{animation:nav-icon-settle 320ms var(--motion-spring)}
- .select-field>svg{transition:transform var(--motion-feedback) var(--motion-ease)}
- .select-field:has(select[aria-expanded=true])>svg{transform:translateY(-50%) rotate(180deg)}
- .todo-check svg{animation:check-confirm 240ms var(--motion-spring)}
- .journal-count.filled>span{display:inline-block;animation:count-confirm 260ms var(--motion-spring)}
- .color-swatch[aria-pressed=true]>span{animation:check-confirm 240ms var(--motion-spring)}
- .todo-menu{animation:menu-enter var(--motion-feedback) var(--motion-ease);transform-origin:top right}
- .todo-undo,.reminder-notice{animation:notice-enter var(--motion-enter) var(--motion-ease)}
- .action-toast:not(.action-toast-delayed){animation:toast-enter var(--motion-enter) var(--motion-ease)}
- .action-toast-delayed{animation:toast-enter var(--motion-feedback) var(--motion-ease) 250ms both}
- .action-toast-delayed::before{content:"";display:inline-block;width:12px;height:12px;margin-right:8px;vertical-align:-2px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:processing-turn 700ms linear infinite}
- dialog[open]{animation:dialog-enter var(--motion-enter) var(--motion-ease)}
- dialog[open]::backdrop{animation:scrim-enter 200ms var(--motion-ease)}
- dialog[data-exiting]::backdrop{animation:scrim-exit var(--motion-exit) ease-in forwards}
- :is(.date-popover,.select-popover,.action-menu){opacity:0;transition:opacity var(--motion-exit) var(--motion-ease),display var(--motion-exit) allow-discrete,overlay var(--motion-exit) allow-discrete}
- :is(.date-popover,.select-popover,.action-menu):popover-open{opacity:1;transition-duration:var(--motion-feedback)}
- :is(.date-popover-scroll,.select-options,.action-menu>[role=menu]){transform:translateY(-6px) scale(.98);transform-origin:top;transition:transform var(--motion-exit) var(--motion-ease)}
- :is(.date-popover,.select-popover,.action-menu):popover-open>:is(.date-popover-scroll,.select-options,[role=menu]){transform:none;transition-duration:var(--motion-enter)}
- @starting-style{
-  :is(.date-popover,.select-popover,.action-menu):popover-open{opacity:0}
-  :is(.date-popover,.select-popover,.action-menu):popover-open>:is(.date-popover-scroll,.select-options,[role=menu]){transform:translateY(-6px) scale(.98)}
- }
+button{touch-action:manipulation}
+button:active:not(:disabled){scale:.95;transition-duration:var(--motion-press)}
+button{transition:background-color var(--motion-feedback),color var(--motion-feedback),box-shadow var(--motion-feedback),scale var(--motion-feedback) var(--motion-spring),transform var(--motion-feedback) var(--motion-ease),opacity var(--motion-feedback) var(--motion-ease)}
+.todo-row:active:not(:disabled),.journal-card-body:active:not(:disabled){scale:.985}
+.quick-activity:active:not(:disabled){scale:.96}
+.sidebar nav a,.bottom-nav a,.timewheel-views a,.journal-views a{transition:scale var(--motion-feedback) var(--motion-spring)}
+.sidebar nav a:active,.bottom-nav a:active,.timewheel-views a:active,.journal-views a:active{scale:.95}
+.bottom-nav a.active svg{animation:nav-icon-settle 320ms var(--motion-spring)}
+.select-field>svg{transition:transform var(--motion-feedback) var(--motion-ease)}
+.select-field:has(select[aria-expanded=true])>svg{transform:translateY(-50%) rotate(180deg)}
+.todo-check svg{animation:check-confirm 260ms var(--motion-spring)}
+.todo-check-svg path{stroke-dasharray:1;stroke-dashoffset:0;animation:check-draw 260ms var(--motion-soft) both}
+.journal-count.filled>span{display:inline-block;animation:count-confirm 280ms var(--motion-spring)}
+.color-swatch[aria-pressed=true]>span{animation:check-confirm 260ms var(--motion-spring)}
+.todo-menu{animation:menu-enter var(--motion-feedback) var(--motion-ease);transform-origin:top right}
+.todo-undo,.reminder-notice{animation:notice-enter var(--motion-enter) var(--motion-ease)}
+.action-toast:not(.action-toast-delayed){animation:toast-enter var(--motion-enter) var(--motion-ease)}
+.action-toast-delayed{position:relative;overflow:hidden;animation:toast-enter var(--motion-feedback) var(--motion-ease) 250ms both}
+.action-toast-delayed::before{content:"";display:inline-block;width:12px;height:12px;margin-right:8px;vertical-align:-2px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:processing-turn 700ms linear infinite}
+.action-toast-delayed::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(110deg,transparent 25%,rgba(255,255,255,.16) 48%,rgba(255,255,255,.04) 56%,transparent 75%);transform:translateX(-120%);animation:shimmer-sweep 1.8s var(--motion-soft) infinite}
+dialog[open]{animation:dialog-enter var(--motion-enter) var(--motion-ease)}
+dialog[open]::backdrop{animation:scrim-enter 200ms var(--motion-ease)}
+dialog[data-exiting]::backdrop{animation:scrim-exit var(--motion-exit) ease-in forwards}
+:is(.date-popover,.select-popover,.action-menu){opacity:0;transition:opacity var(--motion-exit) var(--motion-ease),display var(--motion-exit) allow-discrete,overlay var(--motion-exit) allow-discrete}
+:is(.date-popover,.select-popover,.action-menu):popover-open{opacity:1;transition-duration:var(--motion-feedback)}
+:is(.date-popover-scroll,.select-options,.action-menu>[role=menu]){transform:translateY(-6px) scale(.98);transform-origin:top;transition:transform var(--motion-exit) var(--motion-ease)}
+:is(.date-popover,.select-popover,.action-menu):popover-open>:is(.date-popover-scroll,.select-options,[role=menu]){transform:none;transition-duration:var(--motion-enter)}
+@starting-style{
+ :is(.date-popover,.select-popover,.action-menu):popover-open{opacity:0}
+ :is(.date-popover,.select-popover,.action-menu):popover-open>:is(.date-popover-scroll,.select-options,[role=menu]){transform:translateY(-6px) scale(.98)}
 }
-@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+@media(hover:hover) and (pointer:fine){
  button:is(.primary,.date-step,.calendar-step,.quick-activity,.action-menu-trigger):hover:not(:disabled){translate:0 -2px;transition:translate var(--motion-feedback) var(--motion-ease),scale var(--motion-feedback) var(--motion-spring)}
  button:is(.primary,.date-step,.calendar-step,.quick-activity,.action-menu-trigger):active:not(:disabled){translate:0 0}
 }
@@ -65,6 +67,8 @@
 }
 @keyframes nav-icon-settle{0%{transform:translateY(2px) scale(.86)}65%{transform:translateY(-2px) scale(1.08)}100%{transform:none}}
 @keyframes check-confirm{0%{transform:scale(.55)}70%{transform:scale(1.15)}100%{transform:scale(1)}}
+@keyframes check-draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes shimmer-sweep{from{transform:translateX(-120%)}to{transform:translateX(120%)}}
 @keyframes count-confirm{0%{transform:translateY(6px) scale(.8);opacity:.4}100%{transform:none;opacity:1}}
 @keyframes menu-enter{from{opacity:0;transform:translateY(-6px) scale(.97)}to{opacity:1;transform:none}}
 @keyframes notice-enter{from{opacity:0;translate:0 10px}to{opacity:1;translate:0 0}}

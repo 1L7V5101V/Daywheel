@@ -1,12 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { connectRealtime, reminderPath, type Reminder } from '../../api/realtime';
 import { queryClient } from '../../api/client';
 import { calendarApi, calendarFailure } from '../../api/calendar';
+import GlassSurface from '../shared/GlassSurface';
+import { triggerGather } from '../shared/glassEffects';
 function ReminderNotice({ reminder, onDismiss }: { reminder: Reminder; onDismiss: () => void }) {
+ const ref = useRef<HTMLDivElement>(null);
  const [pending,setPending]=useState(false);
  const [error,setError]=useState('');
+ useEffect(() => triggerGather(ref.current, 40), []);
  const snooze=async(minutes:number)=>{
   if (pending || !reminder.reminder_id) return;
   setPending(true); setError('');
@@ -15,7 +19,8 @@ function ReminderNotice({ reminder, onDismiss }: { reminder: Reminder; onDismiss
   onDismiss();
   void queryClient.invalidateQueries({queryKey:['calendar']});
  };
- return <div className="reminder-notice">
+ return <div ref={ref} data-glass-host="" className="reminder-notice">
+  <GlassSurface tint={0.68} blur={10.25} slack={{ x: 64, y: 120, fixedWidth: true }}/>
   <div className="reminder-content">
    <Link to={reminderPath(reminder.target_path)} onClick={onDismiss}><strong>{reminder.title}</strong><span>{reminder.body}</span></Link>
    {reminder.reminder_type==='calendar_event' && reminder.reminder_id && <div className="reminder-snooze" role="group" aria-label="稍后提醒" aria-busy={pending}>

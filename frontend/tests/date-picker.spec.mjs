@@ -24,6 +24,28 @@ for (const width of [1440, 390]) {
    });
   });
 
+  test('tinted buttons render with WebGL2 and stay usable with CSS alone', async ({ page }) => {
+   await page.goto('http://127.0.0.1:5174/calendar?view=day&date=2026-12-01');
+   const create = page.getByRole('button', { name: '+ 新建日程', exact: true });
+   await expect(create).toBeEnabled();
+   if (await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'))) {
+    await expect(page.locator('.calendar-page [data-glass-ready]')).toHaveCount(2, { timeout: 15000 });
+    await expect(create.locator('canvas')).toBeVisible();
+   }
+   await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+     return type === 'webgl2' ? null : original.call(this, type, ...args);
+    };
+   });
+   await page.reload();
+   await expect(create.locator('canvas')).toBeAttached();
+   await expect(create).not.toHaveAttribute('data-glass-ready');
+   expect(await create.evaluate(el => getComputedStyle(el, '::before').backgroundImage)).toContain('gradient');
+   await create.click();
+   await expect(page.getByRole('dialog', { name: '新建日程', exact: true })).toBeVisible();
+  });
+
   test('calendar selection, max date, keyboard navigation and ISO typing remain synchronized', async ({ page }) => {
    await page.goto('http://127.0.0.1:5174/journal');
    const field = page.getByLabel('跳转日期', { exact: true });
@@ -48,6 +70,66 @@ for (const width of [1440, 390]) {
    await page.keyboard.press('Escape');
    await expect(picker).toBeHidden();
    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+
+  test('reel respects the journal date ceiling, clamps February and only commits on Done', async ({ page }) => {
+   await page.goto('http://127.0.0.1:5174/journal');
+   const field = page.getByLabel('跳转日期', { exact: true });
+   const picker = page.getByRole('dialog', { name: '选择日期', exact: true });
+   const trigger = page.locator('.journal-date-toolbar .date-field-trigger');
+   const reel = picker.getByRole('button', { name: '滚轮', exact: true });
+   await trigger.click();
+   await reel.click();
+   const day = picker.getByRole('spinbutton', { name: '日', exact: true });
+   await day.press('ArrowUp');
+   await expect(day).toHaveAttribute('aria-valuenow', '1');
+   await picker.getByRole('spinbutton', { name: '月' }).press('Home');
+   await day.press('End');
+   await picker.getByRole('spinbutton', { name: '月' }).press('ArrowUp');
+   await expect(day).toHaveAttribute('aria-valuenow', '28');
+   await expect(field).toHaveValue('2026-12-01');
+   await day.press('Escape');
+   await expect(picker).toBeHidden();
+   await expect(field).toHaveValue('2026-12-01');
+   await field.fill('2024-01-31');
+   await trigger.click();
+   await reel.click();
+   const month = picker.getByRole('spinbutton', { name: '月' });
+   await month.hover();
+   await page.mouse.wheel(0, 48);
+   await expect(day).toHaveAttribute('aria-valuenow', '29');
+   await picker.getByRole('button', { name: '完成' }).click();
+   await expect(field).toHaveValue('2024-02-29');
+   await expect(page).toHaveURL(/date=2024-02-29/);
+  });
+
+  test('datetime drum and all-day switch work inside the editor', async ({ page }) => {
+   await page.goto('http://127.0.0.1:5174/calendar?view=day&date=2026-12-01');
+   const tabs = page.getByLabel('日历视图', { exact: true });
+   await tabs.getByRole('button', { name: '日', exact: true }).press('ArrowRight');
+   await expect(tabs.getByRole('button', { name: '周', exact: true })).toHaveAttribute('aria-pressed', 'true');
+   await page.getByRole('button', { name: '+ 新建日程', exact: true }).click();
+   const editor = page.getByRole('dialog', { name: '新建日程', exact: true });
+   const toggle = editor.getByRole('switch', { name: '全天' });
+   await toggle.click();
+   await expect(toggle).toBeChecked();
+   await toggle.press('Space');
+   await expect(toggle).not.toBeChecked();
+   const start = editor.getByLabel('开始', { exact: true });
+   await start.fill('2026-12-01T08:25');
+   await editor.locator('.date-field-trigger').first().click();
+   const picker = page.getByRole('dialog', { name: '选择日期', exact: true });
+   await picker.getByRole('button', { name: '滚轮', exact: true }).click();
+   const minute = picker.getByRole('spinbutton', { name: '分', exact: true });
+   const box = await minute.boundingBox();
+   const point = { x: box.width / 2, y: box.height / 2 + 41 };
+   if (width === 390) await minute.tap({ position: point });
+   else await minute.click({ position: point });
+   await expect(minute).toHaveAttribute('aria-valuenow', '26');
+   await minute.press('Enter');
+   await expect(start).toHaveValue('2026-12-01T08:26');
+   await expect(editor).toBeVisible();
+   expect(writes).toHaveLength(0);
   });
 
   test('rounded menus support pointer, keyboard and outside dismissal inside an editor', async ({ page }) => {

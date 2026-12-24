@@ -331,7 +331,6 @@ dialog .actions>button{border-radius:14px}
  dialog{padding:24px 20px;border-radius:24px}
  .calendar-dialog{padding:24px 20px}
 }
-@media(prefers-reduced-motion:reduce){button,input,textarea,select{transition:none}}
 
 /* Native ISO fields and custom calendar popovers share one accessible input. */
 .date-field{display:inline-flex;position:relative;width:100%;min-width:0;vertical-align:middle}

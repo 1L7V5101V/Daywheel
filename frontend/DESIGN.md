@@ -2,31 +2,33 @@
 name: Daywheel
 description: 个人时间轮、日历、待办与身体日志的 Web 视觉规范
 colors:
-  primary: "#0b57d0"
-  primary-soft: "#d3e3fd"
-  canvas: "#f8fafd"
+  tint: "#0a66dc"
+  dark-tint: "#1672ec"
+  primary: "#0b63ce"
+  primary-soft: "#e6f0ff"
+  canvas: "#f4f5f8"
   surface: "#ffffff"
-  text: "#1f1f1f"
-  muted: "#5f6368"
-  line: "#e1e3e1"
-  hover: "#e9eef6"
-  field: "#eef2f8"
-  danger: "#b3261e"
-  calendar-line: "#e5e7ed"
-  calendar-today: "#0b57d0"
-  calendar-now: "#d93025"
-  unrecorded: "#DADCE0"
-  dark-primary: "#a8c7fa"
-  dark-primary-soft: "#263c60"
-  dark-canvas: "#17191d"
-  dark-surface: "#202124"
-  dark-text: "#e3e3e3"
-  dark-muted: "#c4c7c5"
-  dark-line: "#444746"
-  dark-hover: "#30343b"
-  dark-field: "#292d34"
-  dark-danger: "#f2b8b5"
-  dark-calendar-today: "#a8c7fa"
+  text: "#17181c"
+  muted: "#646873"
+  line: "#d6dae2"
+  hover: "#e2e6ee"
+  field: "#eceff4"
+  danger: "#d02b24"
+  calendar-line: "#e5e8ef"
+  calendar-today: "#0a66dc"
+  calendar-now: "#ff3b30"
+  unrecorded: "#d4d8e2"
+  dark-primary: "#6eb5ff"
+  dark-primary-soft: "#172c46"
+  dark-canvas: "#111215"
+  dark-surface: "#1a1c21"
+  dark-text: "#f1f3f7"
+  dark-muted: "#969ba7"
+  dark-line: "#323640"
+  dark-hover: "#2e323c"
+  dark-field: "#24272f"
+  dark-danger: "#ff6961"
+  dark-calendar-today: "#1672ec"
   berry: "#AD1457"
   rose: "#D81B60"
   coral: "#E67C73"
@@ -53,33 +55,33 @@ colors:
   warm-gray: "#A79B8E"
 typography:
   headline:
-    fontFamily: "Segoe UI, Microsoft YaHei, sans-serif"
-    fontSize: "30px"
-    fontWeight: 600
+    fontFamily: "-apple-system, BlinkMacSystemFont, PingFang SC, Segoe UI, Microsoft YaHei, sans-serif"
+    fontSize: "32px"
+    fontWeight: 700
     lineHeight: 1.35
-    letterSpacing: "-0.025em"
+    letterSpacing: "-0.035em"
   title:
-    fontFamily: "Segoe UI, Microsoft YaHei, sans-serif"
+    fontFamily: "-apple-system, BlinkMacSystemFont, PingFang SC, Segoe UI, Microsoft YaHei, sans-serif"
     fontSize: "20px"
     fontWeight: 600
   body:
-    fontFamily: "Segoe UI, Microsoft YaHei, sans-serif"
+    fontFamily: "-apple-system, BlinkMacSystemFont, PingFang SC, Segoe UI, Microsoft YaHei, sans-serif"
     lineHeight: 1.7
   label:
-    fontFamily: "Segoe UI, Microsoft YaHei, sans-serif"
-    fontSize: "13px"
+    fontFamily: "-apple-system, BlinkMacSystemFont, PingFang SC, Segoe UI, Microsoft YaHei, sans-serif"
+    fontSize: "14px"
   button:
-    fontFamily: "Segoe UI, Microsoft YaHei, sans-serif"
+    fontFamily: "-apple-system, BlinkMacSystemFont, PingFang SC, Segoe UI, Microsoft YaHei, sans-serif"
     fontSize: "14px"
     fontWeight: 500
 rounded:
   chip: "8px"
   compact: "12px"
-  field: "14px"
-  button: "16px"
-  navigation: "18px"
-  panel: "24px"
-  surface: "28px"
+  field: "11px"
+  button: "12px"
+  navigation: "11px"
+  panel: "18px"
+  surface: "18px"
   circle: "50%"
 spacing:
   tight: "4px"
@@ -91,13 +93,13 @@ spacing:
   surface: "28px"
 components:
   button-primary:
-    backgroundColor: "{colors.primary}"
+    backgroundColor: "{colors.tint}"
     textColor: "{colors.surface}"
     typography: "{typography.button}"
     rounded: "{rounded.button}"
     padding: "10px 18px"
   button-primary-hover:
-    backgroundColor: "color-mix(in srgb, #0b57d0 86%, #1f1f1f)"
+    backgroundColor: "color-mix(in srgb, #0a66dc 92%, black)"
   button-default:
     backgroundColor: "{colors.field}"
     textColor: "{colors.text}"
@@ -130,13 +132,16 @@ components:
 
 ## Overview
 
-**Creative North Star: "柔和圆角的个人日程桌面"**
+Web 参考 iOS 17 的大标题、分组列表、系统蓝与紧凑分段控件。时间轮、日历、待办、身体日志和设置共用浅色与深色语义变量。电脑和手机 Web 保留相同功能。
 
-这是用户指定并已实现的视觉方向。整体使用 P2 背景与白色面板，蓝色承担界面强调色；紫色只保留为合法活动数据色。P2 浅蓝白画布托起白色大圆角区域，控件通过底色、留白和状态色区分。日历参考 Google Calendar 的日期导航、当天蓝色圆标与红色当前时间线。四个业务模块保留各自的数据表达，桌面与手机 Web 使用相同功能和规则。
+Web 入口最后载入 `src/ios.css`，在基础布局和交互动效上定义配色、材质与断点。Windows 小窗沿用 `src/theme.css` 和桌面样式。业务规则见 `../DESIGN/DESIGN.md`。
 
-本文件记录当前 Web 与 Windows Widget 的共用视觉规范。主题颜色与基础圆角以 `src/theme.css` 为准，Web 组件规则来自 `src/soft.css`，基础布局与未覆盖的规则来自 `src/styles.css`；`src/main.tsx` 最后加载 `src/interactions.css`，统一按钮、导航和弹层的动态反馈。产品事实仍由 `../DESIGN/DESIGN.md` 及其模块文档维护。Windows 桌面 Widget 通过 `src/desktop/desktop.css` 保留紧凑布局，使用同一份主题颜色、字体和圆角。
+### 实色玻璃
 
-**Key Characteristics:**
+- `Button` 按需加载 Liquid Glass 的 `GlassLayer`。主操作、今天、本月、添加日程和部分设置操作采用 `material="tinted"`。底色由控件提供，边缘反射与按压光照由共享 WebGL 2 上下文渲染。
+- 保持宿主的 `background-image` 为 `none`，否则库会跳过绘制。加载期间和 WebGL 2 不可用时，由 `::before` 显示 CSS 高光。浏览器设置减少动态效果时，控件保留状态反馈。
+- 分段选中块、开关、勾选框和快捷活动用 CSS 表现同方向的高光与内阴影。日历网格、时间轮扇区和长列表保留数据色。透明模糊用于菜单、对话框、提示与手机底部导航。
+- 库源码在 `src/vendor/liquid-glass/`，许可随构建发布到 `liquid-glass-LICENSE.txt`。日期滚轮的投影、弹簧与开关拖动逻辑按现有表单接口移植。
 
 - 大区域使用白色与柔和画布色分层。
 - 卡片、按钮和字段不画装饰边框。
@@ -149,8 +154,8 @@ components:
 
 ### Primary
 
-- `primary` 是主按钮、活动导航和键盘焦点的蓝色；`primary-soft` 是选中状态的浅蓝底。
-- 深色主题在 `html.dark` 下映射到 `dark-primary` 与 `dark-primary-soft`，主按钮文字使用深蓝色以保持可读性。
+- `primary` 表示导航和操作文本，`primary-soft` 用于浅色选中底。
+- 实色主按钮使用 `tint` 或 `dark-tint` 并配白字。
 
 ### Secondary
 
@@ -171,49 +176,37 @@ components:
 
 ## Typography
 
-### Taste Skill 界面整理
-
-本轮将 Taste Skill 的统一设计系统、清晰排版、对齐和交互反馈原则用于现有工具界面。保留既定的蓝白配色、系统字体、业务色板与动效。整屏 Hero、营销文案、照片和 WebGL 场景不适用于日程操作界面。
-
-- Web 与桌面通过 `theme.css` 共用 `--font-ui` 与控件高度变量，间距沿用现有规范。内容区最大宽度为 1200px；待办维持 900px 的阅读宽度，左边缘与主内容对齐。
-- 侧栏品牌图标使用浅蓝底托，账号长名称省略显示。跳至内容链接位于首个键盘焦点，聚焦时显示在侧栏上方。
+- 页面优先使用 Apple 系统字体和苹方，Windows 使用 Segoe UI 与 Microsoft YaHei。正文区域最大宽度为 1200px。
+- 侧栏品牌图标使用蓝色渐变底托，账号长名称省略显示。跳至内容链接位于首个键盘焦点，聚焦时显示在侧栏上方。
 - 待办页标题右侧显示全部未完成数量，完成项从“已完成”标题开始，保留原有排序、搜索和操作。
 - 设置页提供八个分组的锚点导航。窄屏内横向滚动，点击后焦点落到目标分组；分组留出顶部间距。外观选择共用一块分段控件底色。
 - 桌面小窗将月日与中文星期分开显示，连接状态使用独立行。设置入口至少 32px，模块页签至少 36px，快捷活动行至少 38px。短窗口圆盘随高度收紧，600px 及以上窗口可增大至 284px；列表内部继续独立滚动。
 
 验证范围包含 Web 的 320、390、768、1024 和 1440px 宽度、两种主题，以及桌面小窗的 340×540 和 420×700。浏览器中的桌面预览用于检查渲染与交互，原生窗口的拖动、透明穿透和托盘行为需在安装后的程序中验收。
 
-**Body Font:** Segoe UI，后备为 Microsoft YaHei、sans-serif。
+
 
 字体直接使用系统字体。页面标题、操作文字与数据标签依靠字号和字重区分；没有独立的展示字体。时间数字使用同一字体配合 `tabular-nums` 对齐。
 
 ### Hierarchy
 
-- `headline` 对应页面标题，手机宽度下缩至 27px。
-- `title` 对应普通二级标题；弹窗标题为 22px，设置分组标题为 17px。
+- `headline` 对应页面标题，手机宽度下通常缩至 29px。
+- `title` 对应普通二级标题；弹窗标题为 22px，设置分组标题为 19px。
 - `body` 记录段落字体和行高，正文字号沿用基础样式与浏览器继承值。
 - `label` 对应字段标签；说明文字通常为 12px 或 13px。
 - `button` 对应普通操作；紧凑工具栏可使用 12px 或 13px。
 
 ## Layout
 
-桌面采用固定侧栏与流式内容。侧栏宽 224px，内容区同量左偏移，顶部间距 36px，横向留白使用 `clamp(24px, 3.5vw, 56px)`。待办内容宽度上限为 900px，设置为 1050px，日历随可用宽度展开。
+桌面采用固定侧栏与流式内容。侧栏宽 224px，内容区同量左偏移，顶部间距 30px，横向留白使用 `clamp(24px, 3.5vw, 56px)`。待办内容宽度上限为 900px，设置为 1050px，日历随可用宽度展开。
 
-641px 至 1050px 使用 192px 侧栏，设置面板改为单列。640px 及以下隐藏侧栏，改用顶部栏与悬浮底部导航，内容横向留白 16px，并为安全区域与底部导航保留空间。日历工具栏允许换行，范围标题在窄屏单独成行，时间网格保留内部滚动。
+641px 至 1050px 使用 192px 侧栏，设置面板改为单列。640px 及以下隐藏侧栏，使用贴底的标签导航，内容横向留白 16px，并为安全区域与底部导航保留空间。日历工具栏允许换行，范围标题在窄屏单独成行，时间网格保留内部滚动。
 
 间距以 frontmatter 的实际复用值为依据。内容区域常使用 24px 或 28px 内边距，手机按组件收紧；不能通过删除操作来压缩窄屏布局。页面保留主标题与功能信息，已移除通用页面说明、手机重复模块名、日志重复日期和额外时间轮键盘提示。时间轮主体沿用响应式网格，窄屏转单列。
 
 ## Elevation & Depth
 
-静态卡片依靠画布与区域底色分层，不使用投影。投影集中在菜单、通知、底部导航和弹层，使覆盖关系可辨认。
-
-### Shadow Vocabulary
-
-- 菜单：`0 8px 32px rgb(32 33 36 / .12)`。
-- 操作提示：`0 8px 28px rgb(32 33 36 / .12)`。
-- 手机底部导航：`0 4px 24px rgb(32 33 36 / .08)`。
-- 日期浮层：`0 12px 48px rgb(32 33 36 / .18)`。
-- 对话框：`0 24px 80px rgb(32 33 36 / .18)`；背景遮罩为 `rgb(35 29 48 / .25)`。
+静态卡片使用轻微轮廓和浅阴影。菜单与浮层使用更大范围的投影，对话框遮罩为 `rgb(8 8 18 / .32)`。
 
 ## Shapes
 
@@ -235,7 +228,7 @@ components:
 
 ### Cards / Containers
 
-时间轮主区、待办与日历使用大圆角白色区域；设置按分组拆为圆角面板。卡片静止时无边框、无阴影。待办行使用画布底色与 18px 圆角，手机为 16px；日志项使用 22px 圆角，手机为 20px。
+时间轮主区、日历与设置使用分组面板。待办按完成状态分组，每组仅首尾行保留外圆角，行间有内缩分隔线。
 
 ### Inputs / Fields
 
@@ -243,9 +236,11 @@ components:
 
 输入框、选择框和文本域使用字段底色，最小高度 46px，聚焦时切换为悬停底色。键盘焦点保留 2px 实线外轮廓与 3px 偏移。错误使用危险色反馈；占位文字沿用次要文字色。
 
-`DateInput` 保留 `date`、`month`、`datetime-local` 原生字段、ISO 值、`required`、`min`、`max` 等约束。可视文字使用中文日期，聚焦时可直接编辑原生字段。日期保持本地日期时间语义。
+`DateInput` 保留 `date`、`month`、`time`、`datetime-local` 原生字段、ISO 值、`required`、`min`、`max` 等约束。可视文字使用中文日期，聚焦时可直接编辑原生字段。日期保持本地日期时间语义。
 
-日期浮层通过 portal 放入当前原生 `dialog` 或 `document.body`，再使用原生 Popover API 显示。日期模式为七列、42 个日期；月份模式为三列。支持方向键、Home、End、PageUp、PageDown 导航，Escape 关闭并恢复字段焦点。浮层宽 300px，并根据视口边界调整位置。
+日期浮层通过 portal 放入当前原生 `dialog` 或 `document.body`，再使用原生 Popover API 显示。日期模式为七列、42 个日期；月份模式为三列。支持方向键、Home、End、PageUp、PageDown 导航，Escape 关闭并恢复字段焦点。日期浮层最宽 336px，纯时间浮层最宽 246px，位置随视口调整。
+
+日期、月份及日期时间可在月历与滚轮间切换。提醒时刻直接打开滚轮。滚轮支持拖动、轻点、滚轮滚动与键盘调节，按 Enter 或“完成”写入，取消或 Escape 丢弃滚轮草稿。日期受月份天数及字段上下限约束。秒级记录保留秒列。
 
 ### Navigation
 
@@ -257,11 +252,11 @@ components:
 
 时间轮以实际时间扇区和外围日程环呈现记录，保留边界操作和数据刻度。未记录活动使用 `unrecorded`，对应 `--gray`，覆盖主轮扇区、快捷按钮、补录预览与迷你轮；独立桌面快捷入口也沿用此未记录色。缺失分类的归档活动继续使用 `warm-gray`。色块内部文字使用对应分类色占 35%、白色占 65% 的浅色版，字号为 16 个 SVG 单位，字重为 700，不加文字阴影。
 
-快捷活动按钮通过 `--activity-color` 共用圆盘扇区的分类色，背景与当前区域色混合，分类色占比默认为 22%、悬停为 32%、排序中为 38%。
+快捷活动以分类色圆点和浅色底标识归属，文字使用主题正文色。保留排序手柄及保存中的完整可读性。
 
 日历日/周视图共用时刻网格，当天以蓝色实心圆标示，当前时间使用红线和圆点。月份与日期导航沿用紧凑工具栏。此语义配色不随活动色替换。
 
-日历时间网格由 `calendar-grid-frame` 裁切外轮廓，桌面圆角 28px、右内边距 8px，手机圆角 24px、右内边距 6px，并设置 `overflow:hidden`。内部 `calendar-grid-scroll` 不设圆角，保留原生滚动；滚动条宽高为 6px，轨道两端留 24px，避免轨道伸出圆角。
+日历时间网格由 `calendar-grid-frame` 裁切外轮廓，桌面圆角 18px、右内边距 8px，手机圆角 16px、右内边距 6px，并设置 `overflow:hidden`。内部 `calendar-grid-scroll` 不设圆角，保留原生滚动；滚动条宽高为 6px，轨道两端留 24px，避免轨道伸出圆角。
 
 ### Color palette
 
@@ -271,7 +266,7 @@ components:
 
 ### Do:
 
-- **Do** 优先复用 `soft.css` 的主题变量，深色模式继续通过同一语义变量工作。
+- **Do** 优先复用 `ios.css` 的主题变量，深色模式继续通过同一语义变量工作。
 - **Do** 保留日期输入的原生约束、键盘路径与本地时间语义。
 - **Do** 共用 24 色与 `ColorPalette`，保留已有自定义颜色。
 - **Do** 在手机上保留桌面功能，通过换行、单列与内部滚动适配。

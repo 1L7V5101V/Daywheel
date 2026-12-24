@@ -128,7 +128,9 @@ check('Highlight date follows the supplied timezone or device local timezone', (
  finally { if(previous===undefined) delete process.env.TZ; else process.env.TZ=previous; }
 });
 
-const feedbackUrl = moduleUrl((await read('../src/components/shared/Feedback.tsx')).replace("'react'",JSON.stringify(import.meta.resolve('react'))));
+const glassSurfaceStub = moduleUrl('export default function GlassSurface(){ return null; }');
+const glassEffectsStub = moduleUrl('export function triggerGather(){ return () => {}; }');
+const feedbackUrl = moduleUrl((await read('../src/components/shared/Feedback.tsx')).replace("'react'",JSON.stringify(import.meta.resolve('react'))).replace("'./GlassSurface'",JSON.stringify(glassSurfaceStub)).replace("'./glassEffects'",JSON.stringify(glassEffectsStub)));
 const {default:Panel} = await import(moduleUrl((await read('../src/features/timewheel/PlannedComparisonPanel.tsx')).replace("'../../components/shared/Feedback'",JSON.stringify(feedbackUrl)).replace("'../../lib/calendar'",JSON.stringify(datesUrl))));
 check('Comparison renders API totals, all statuses, all-day chips, durations and breakdowns', () => {
  const timed_items=['upcoming','in_progress','completed_recorded','completed_unrecorded'].map((status,i)=>({event_id:String(i),occurrence_date:day,title:'会议'+i,calendar_name:'个人日程',color:'#9CB7A0',status,clipped_start_at:base.start_at,clipped_end_at:base.end_at,planned_seconds:3600,recorded_during_seconds:1800,unrecorded_during_seconds:300,breakdown:[{activity_type_id:'research',activity_type_name:'科研',category_name:'学习与工作',color:'#9CB7A0',seconds:1800}]}));

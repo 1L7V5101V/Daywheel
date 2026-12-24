@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import ts from 'typescript';
+import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 const load = async path => readFile(new URL(path, import.meta.url), 'utf8');
 const moduleUrl = source => 'data:text/javascript;base64,' + Buffer.from(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText.replaceAll('"react/jsx-runtime"', JSON.stringify(import.meta.resolve('react/jsx-runtime')))).toString('base64');
@@ -45,10 +46,10 @@ for (const [call, params, endpoint] of calls) {
  assert.deepEqual(await call(),{month:'2026-11'});
 }
 const yearNavigationUrl = moduleUrl((await load('../src/components/shared/YearNavigation.tsx')).replace("'react'", JSON.stringify(import.meta.resolve('react'))).replace("'lucide-react'", JSON.stringify(import.meta.resolve('lucide-react'))));
-const componentUrl = moduleUrl((await load('../src/components/shared/HeatmapGrid.tsx')).replace("'./YearNavigation'",JSON.stringify(yearNavigationUrl)).replace("'../../lib/calendar'",JSON.stringify(calendarUrl)).replace("'../../lib/timewheel'",JSON.stringify(timeUrl)));
+const componentUrl = moduleUrl((await load('../src/components/shared/HeatmapGrid.tsx')).replace("'react'", JSON.stringify(import.meta.resolve('react'))).replace("'./YearNavigation'",JSON.stringify(yearNavigationUrl)).replace("'../../lib/calendar'",JSON.stringify(calendarUrl)).replace("'../../lib/timewheel'",JSON.stringify(timeUrl)));
 const {default:HeatmapGrid} = await import(componentUrl);
 const rows = [{id:'sleep',name:'睡前阅读',color:'#9CB7A0',days:[{date:'2026-11-01',value:1}]},{id:'water',name:'饮水',color:'#A3B8D1',days:[{date:'2026-11-01',value:4}]}];
-const html = renderToStaticMarkup(HeatmapGrid({from:'2026-11-01',to:'2026-11-03',today:'2026-11-02',rows,onSelectDate:()=>{},formatValue:value=>`${value} 次`}));
+const html = renderToStaticMarkup(createElement(HeatmapGrid, {from:'2026-11-01',to:'2026-11-03',today:'2026-11-02',rows,onSelectDate:()=>{},formatValue:value=>`${value} 次`}));
 assert.equal((html.match(/class="heatmap-months"/g)||[]).length,1);
 assert.equal((html.match(/class="heatmap-row"/g)||[]).length,2);
 assert.equal((html.match(/class="heatmap-cell"/g)||[]).length,6);

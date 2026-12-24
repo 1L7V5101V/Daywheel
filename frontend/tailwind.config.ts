@@ -1,1 +1,1 @@
-export default { darkMode: 'class', content: ['./index.html', './src/**/*.{ts,tsx}'], theme: { extend: { colors: { canvas: 'var(--bg)', ink: 'var(--text)' } } }, plugins: [] };
+export default { darkMode: 'class', content: ['./index.html', './src/**/*.{ts,tsx}', '!./src/vendor/**'], theme: { extend: { colors: { canvas: 'var(--bg)', ink: 'var(--text)' } } }, plugins: [] };
