@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TodoResponse } from '../../api/todos';
 import { todosApi } from '../../api/todos';
-import { activeUndo, formatTodoDate, hasDuplicate, latestUndo, matchesTodo, normalizeTitle, pushUndo, sortTodos, todoFailure, type UndoEntry } from '../../lib/todo';
+import { activeUndo, formatTodoDate, hasDuplicate, latestUndo, matchesTodo, normalizeTitle, previewNewTodo, pushUndo, sortTodos, todoFailure, type UndoEntry } from '../../lib/todo';
 import { LoadError } from '../../components/shared/Feedback';
-import { Plus, X, Check, ListTodo } from 'lucide-react';
+import NumberPop from '../../components/shared/NumberPop';
+import { dissolveElement } from '../../components/shared/SnapDissolve';
+import { Plus, X, ListTodo, Search } from 'lucide-react';
 
 export default function TodoPage() {
  const [todos, setTodos] = useState<TodoResponse[]>([]);
@@ -60,9 +62,30 @@ export default function TodoPage() {
   if (operation === 'rename' && !draft.trim()) return;
   if (operation === 'restore' && !activeUndo(stack, Date.now()).some(entry => entry.todo.id === todo?.id)) return;
   lock.current = true; setBusy(true); setMenu(null); setNotice('');
+  const at = new Date().toISOString();
+  const title = query.trim();
+  const original = todos;
+  if (operation === 'create') {
+   setTodos([...todos, previewNewTodo(title, at)]);
+   setQuery('');
+  } else if (todo) {
+   if (operation === 'delete') {
+    dissolveElement(document.getElementById('todo-' + todo.id));
+    setTodos(todos.filter(item => item.id !== todo.id));
+   }
+   else if (operation === 'restore') setTodos([...todos, { ...todo, deleted_at: null }]);
+   else if (operation === 'rename') {
+    setTodos(todos.map(item => item.id === todo.id ? { ...item, title: draft.trim(), normalized_title: normalizeTitle(draft) } : item));
+    setEditing(null);
+   } else {
+    setTodos(todos.map(item => item.id === todo.id ? {
+     ...item, completed_at: todo.completed_at ? null : at, incomplete_since: todo.completed_at ? at : todo.incomplete_since,
+    } : item));
+   }
+  }
   try {
    let result: TodoResponse | undefined;
-   if (operation === 'create') result = await todosApi.create(query.trim());
+   if (operation === 'create') result = await todosApi.create(title);
    else if (todo) {
     if (operation === 'delete') await todosApi.delete(todo.id);
     else if (operation === 'rename') result = await todosApi.rename(todo.id, draft.trim());
@@ -71,32 +94,33 @@ export default function TodoPage() {
    }
    if (!mounted.current) return;
    if (operation === 'delete' && todo) {
-    setTodos(previous => previous.filter(item => item.id !== todo.id));
     const time = Date.now(); setNow(time); setStack(previous => pushUndo(previous, todo, time));
     if (todo.completed_at) offset.current = Math.max(0, offset.current - 1);
    } else if (result) {
     const saved = result;
-    setTodos(previous => [...previous.filter(item => item.id !== saved.id), saved]);
+    setTodos([...original.filter(item => item.id !== saved.id), saved]);
     const wasCompleted = operation !== 'restore' && !!todo?.completed_at;
     offset.current = Math.max(0, offset.current + Number(!!saved.completed_at) - Number(wasCompleted));
-    if (operation === 'create') setQuery('');
-    if (operation === 'rename') setEditing(null);
     if (operation === 'restore') setStack(previous => previous.filter(entry => entry.todo.id !== saved.id));
    }
   } catch (failure) {
    if (!mounted.current) return;
    const feedback = todoFailure(failure, operation); setNotice(feedback.message);
+   setTodos(original);
+   if (operation === 'create') setQuery(current => current || query);
+   if (operation === 'rename' && !feedback.remove) setEditing(todo?.id ?? null);
    if (feedback.remove && todo) {
-    setTodos(previous => previous.filter(item => item.id !== todo.id)); setEditing(null);
+    setTodos(original.filter(item => item.id !== todo.id)); setEditing(null);
     if (todo.completed_at) offset.current = Math.max(0, offset.current - 1);
    }
   } finally { lock.current = false; if (mounted.current) setBusy(false); }
  }
  const undo = latestUndo(stack, now);
  const visible = sortTodos(todos).filter(todo => !searching || matchesTodo(todo, query));
- return <section className="module-page todo-page"><header className="todo-page-heading"><h1>待办</h1><p className="todo-pending-count" aria-live="polite">{ready ? `${todos.filter(todo => !todo.completed_at).length} 项待完成` : '正在读取…'}</p></header>
+ return <section className="module-page todo-page"><header className="todo-page-heading"><h1>待办</h1><p className="todo-pending-count" aria-live="polite">{ready ? <><NumberPop value={todos.filter(todo => !todo.completed_at).length} /> 项待完成</> : '正在读取…'}</p></header>
   <form className="todo-search" onSubmit={event => { event.preventDefault(); void act('create'); }}>
    <label className="sr-only" htmlFor="todo-search">搜索或新增待办</label>
+   <Search size={19} aria-hidden="true"/>
    <input id="todo-search" value={query} maxLength={200} placeholder="搜索或新增待办" onChange={event => setQuery(event.target.value)} autoComplete="off" />
    <button type={duplicate ? 'button' : 'submit'} disabled={busy || !ready || !searching} aria-label={duplicate ? '清空搜索' : '新增待办'} onClick={duplicate ? () => setQuery('') : undefined}>{duplicate ? <X size={20}/> : <Plus size={20}/>}</button>
   </form>
@@ -132,6 +156,6 @@ function TodoRow({ todo, busy, toggle, openMenu }: { todo: TodoResponse; busy: b
   onKeyDown={event => { if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) { event.preventDefault(); cancel(); openMenu(); } else if (event.key === 'Enter' || event.key === ' ') suppressed.current = false; }}
   onPointerDown={event => { cancel(); suppressed.current = false; if (event.button !== 0) return; start.current = { x: event.clientX, y: event.clientY }; timer.current = setTimeout(() => { suppressed.current = true; openMenu(); }, 450); }}
   onPointerMove={event => { if (Math.hypot(event.clientX - start.current.x, event.clientY - start.current.y) > 10) { cancel(); suppressed.current = true; } }} onPointerUp={cancel} onPointerCancel={() => { cancel(); suppressed.current = true; }} onPointerLeave={cancel}>
-  <span className="todo-check" aria-hidden="true">{todo.completed_at && <Check size={14}/>}</span><span className="todo-title" title={todo.title}>{todo.title}</span><time className="font-mono-time" dateTime={todo.created_at}>{formatTodoDate(todo.created_at)}</time>
+  <span className="todo-check" aria-hidden="true">{todo.completed_at && <svg className="todo-check-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path pathLength={1} d="M4.5 12.75l6 6 9-13.5"/></svg>}</span><span className="todo-title" title={todo.title}><span className="todo-title-text">{todo.title}</span></span><time className="font-mono-time" dateTime={todo.created_at}>{formatTodoDate(todo.created_at)}</time>
  </button>;
 }

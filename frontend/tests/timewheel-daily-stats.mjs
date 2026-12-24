@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import ts from 'typescript';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { sourceModule } from './desktop-test-modules.mjs';
 
 const load = async path => readFile(new URL(path, import.meta.url), 'utf8');
 const moduleUrl = source => 'data:text/javascript;base64,' + Buffer.from(ts.transpileModule(source, {
@@ -19,6 +20,8 @@ const statsUrl = moduleUrl(
 const cardUrl = moduleUrl(
     (await load('../src/features/timewheel/DailyStatsCard.tsx'))
         .replace("'react'", JSON.stringify(import.meta.resolve('react')))
+        .replace("'../../components/shared/MotionNav'", JSON.stringify(await sourceModule('../src/components/shared/MotionNav.tsx')))
+        .replace("'../../components/shared/NumberPop'", JSON.stringify(await sourceModule('../src/components/shared/NumberPop.tsx')))
         .replace("'./dailyStats'", JSON.stringify(statsUrl))
 );
 

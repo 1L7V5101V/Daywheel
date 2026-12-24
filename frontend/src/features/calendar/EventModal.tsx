@@ -1,3 +1,5 @@
+import { Switch } from '../../components/shared/ChoiceControls';
+import Button from '../../components/shared/Button';
 import { useDialogClose } from '../../components/shared/motion';
 import Dialog from '../../components/shared/Dialog';
 import Select from '../../components/shared/Select';
@@ -109,7 +111,7 @@ export default function EventModal({ item, scope, prefill, sources, busy, failur
   <form onSubmit={submit}><fieldset disabled={locked} className="calendar-fields">
    <label>标题<input name="title" required maxLength={200} defaultValue={item?.title ?? ''} autoFocus/></label>
    {!item && <label>日历<Select name="calendar" required defaultValue={writable.find(source => source.is_primary_local)?.id ?? writable[0]?.id}>{writable.map(source => <option key={source.id} value={source.id}>{source.name}</option>)}</Select></label>}
-   <label className="check"><input type="checkbox" checked={allDay} onChange={event => toggleAllDay(event.target.checked)}/>全天</label>
+   <label className="check"><Switch checked={allDay} onChange={event => toggleAllDay(event.target.checked)}/>全天</label>
    <div className="calendar-form-pair"><label>开始<DateInput type={allDay ? 'date' : 'datetime-local'} required value={start} onChange={event => setStart(event.target.value)}/></label>
     <label>结束{allDay && '（含当天）'}<DateInput type={allDay ? 'date' : 'datetime-local'} required value={end} min={allDay ? start : undefined} onChange={event => setEnd(event.target.value)}/></label></div>
    <fieldset><legend>颜色</legend><div className="calendar-color-options"><button type="button" aria-pressed={color === null} onClick={() => setColor(null)}>跟随日历</button><ColorPalette value={color} onChange={setColor}/></div></fieldset>
@@ -127,7 +129,7 @@ export default function EventModal({ item, scope, prefill, sources, busy, failur
      {scope === 'this_and_following' && !recurrenceEndModified && <p className="muted">未修改结束条件时，自动沿用原系列剩余次数或截止日期。</p>}</>}
    </fieldset>}
    <label>地点（选填）<input name="location" defaultValue={item?.location ?? ''}/></label><label>描述（选填）<textarea name="description" rows={3} defaultValue={item?.description ?? ''}/></label>
-   <div className="actions"><button type="submit" className="primary" disabled={locked || (!item && !writable.length)}>{busy ? '保存中…' : '保存日程'}</button><button type="button" disabled={busy} onClick={dismiss}>取消</button>{item && <button type="button" className="danger" onClick={() => onDelete(item)}>删除日程</button>}</div>
+   <div className="actions"><Button type="submit" className="primary" disabled={locked || (!item && !writable.length)}>{busy ? '保存中…' : '保存日程'}</Button><button type="button" disabled={busy} onClick={dismiss}>取消</button>{item && <button type="button" className="danger" onClick={() => onDelete(item)}>删除日程</button>}</div>
   </fieldset></form>
  </>}</CalendarDialog>;
 }

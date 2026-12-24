@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { calendarApi, calendarFailure, type CalendarEventCreateInput, type CalendarEventUpdateInput, type CalendarOccurrence, type CalendarSource } from '../../api/calendar';
 import { queryClient } from '../../api/client';
 import { occurrenceKey } from '../../lib/calendarGrid';
+import { localDate } from '../../lib/timewheel';
 import EventModal, { CalendarDialog, ReadOnlyDetailModal, RecurrenceScopeDialog, type EventPrefill, type EventScope } from './EventModal';
 
 export type { EventPrefill } from './EventModal';
@@ -32,6 +33,7 @@ export function useCalendarEventEditor({ sources, disabled = false }: { sources:
  const [scopeAction, setScopeAction] = useState<ScopeAction | null>(null);
  const [deleting, setDeleting] = useState<CalendarOccurrence | null>(null);
  const [pendingDrop, setPendingDrop] = useState<PendingDrop | null>(null);
+ const [pendingEvent, setPendingEvent] = useState<{ original?: string; occurrence?: CalendarOccurrence; savedId?: string }>();
  const [busy, setBusy] = useState(false), running = useRef(false);
  const [failure, setFailure] = useState('');
  const canCreate = sources.some(source => source.source_type === 'local' && !source.read_only);
@@ -49,7 +51,7 @@ export function useCalendarEventEditor({ sources, disabled = false }: { sources:
    rollback?.();
    setFailure(calendarFailure(error));
   } finally {
-   running.current = false; setBusy(false);
+   running.current = false; setBusy(false); setPendingEvent(undefined);
   }
  }
  function open(item: CalendarOccurrence) {
@@ -67,9 +69,32 @@ export function useCalendarEventEditor({ sources, disabled = false }: { sources:
   if (!editor) return;
   const { item, scope } = editor;
   const { calendar_id, event_timezone, ...update } = patch;
-  void mutate(() => item
-   ? calendarApi.updateEvent(item.event_id, updatePayload(item, update, scope, recurrenceModified, recurrenceEndModified))
-   : calendarApi.createEvent(patch), () => setEditor(null));
+  void mutate(async () => {
+   const source = sources.find(candidate => candidate.id === calendar_id);
+   if (item && (!item.is_recurring && !patch.recurrence || scope === 'single')) {
+    setPendingEvent({ original: occurrenceKey(item), occurrence: {
+     ...item, title: patch.title, description: patch.description ?? '', location: patch.location ?? '',
+     color: patch.color ?? sources.find(candidate => candidate.id === item.calendar_id)?.color ?? item.color,
+     is_all_day: !!patch.is_all_day, start_at: patch.start_at ?? null, end_at: patch.end_at ?? null,
+     start_date: patch.start_date ?? null, end_date: patch.end_date ?? null,
+    } });
+   } else if (!item && source?.is_selected && !patch.recurrence) {
+    const id = 'pending:event';
+    setPendingEvent({ occurrence: {
+     id, event_id: id, master_id: null, occurrence_date: patch.start_date ?? localDate(new Date(patch.start_at!)),
+     is_recurring: false, is_exception: false, read_only: false, calendar_id: source.id, calendar_name: source.name,
+     calendar_source_type: source.source_type, color: patch.color ?? source.color, title: patch.title,
+     description: patch.description ?? '', location: patch.location ?? '', is_all_day: !!patch.is_all_day,
+     start_at: patch.start_at ?? null, end_at: patch.end_at ?? null, start_date: patch.start_date ?? null, end_date: patch.end_date ?? null,
+     event_timezone: event_timezone ?? 'UTC', recurrence: null, reminders: patch.reminders ?? [],
+     display_from_at: null, display_from_date: null, external_html_link: null, version: 0,
+    } });
+   }
+   const saved = await (item
+    ? calendarApi.updateEvent(item.event_id, updatePayload(item, update, scope, recurrenceModified, recurrenceEndModified))
+    : calendarApi.createEvent(patch));
+   setPendingEvent(current => current && { ...current, savedId: saved?.id });
+  }, () => setEditor(null));
  }
  function clearDrop() { setPendingDrop(null); setScopeAction(null); }
  function commitDrop(drop: PendingDrop, scope?: EventScope) {
@@ -90,7 +115,10 @@ export function useCalendarEventEditor({ sources, disabled = false }: { sources:
  }
  function remove(item: CalendarOccurrence, scope?: EventScope) {
   if (item.read_only) return;
-  void mutate(() => calendarApi.deleteEvent(item.event_id, item.is_recurring ? { scope, occurrence_date: item.occurrence_date } : {}),
+  void mutate(() => {
+   if (!item.is_recurring || scope === 'single') setPendingEvent({ original: occurrenceKey(item) });
+   return calendarApi.deleteEvent(item.event_id, item.is_recurring ? { scope, occurrence_date: item.occurrence_date } : {});
+  },
    () => { setEditor(null); setScopeAction(null); setDeleting(null); });
  }
  function chooseScope(scope: EventScope) {
@@ -107,6 +135,12 @@ export function useCalendarEventEditor({ sources, disabled = false }: { sources:
  function closeEditor() { if (!running.current) { setEditor(null); setFailure(''); } }
  function closeDelete() { if (!running.current) { setDeleting(null); setFailure(''); } }
  function preview(occurrences: CalendarOccurrence[]) {
+  if (pendingEvent) {
+   if (pendingEvent.occurrence && pendingEvent.savedId && occurrences.some(item => item.event_id === pendingEvent.savedId &&
+    (!pendingEvent.original || occurrenceKey(item) !== pendingEvent.original))) return occurrences;
+   const unchanged = occurrences.filter(item => occurrenceKey(item) !== pendingEvent.original);
+   return pendingEvent.occurrence ? [...unchanged, pendingEvent.occurrence] : unchanged;
+  }
   return pendingDrop ? occurrences.map(item => occurrenceKey(item) === occurrenceKey(pendingDrop.item) ? { ...item, ...pendingDrop.patch } : item) : occurrences;
  }
  const feedback = <>

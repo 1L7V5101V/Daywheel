@@ -25,6 +25,10 @@ async function fixture(browser, { totp = false, initialized = true } = {}) {
   if (state.down) { await route.abort('internetdisconnected'); return; }
   const request = route.request(), url = new URL(request.url()), path = url.pathname.slice('/api/v1'.length), method = request.method();
   const json = value => route.fulfill({ json: value });
+  if (state.actionGate?.path === path && method !== 'GET') {
+   const accepted = await state.actionGate.promise;
+   if (!accepted) return route.fulfill({ status: 409, json: { detail: '保存失败' } });
+  }
   if (path === '/auth/status') return json({ initialized: state.initialized, user: state.authenticated ? user : null });
   if (path === '/auth/login') {
    expect(request.postDataJSON()).toEqual({ username: 'owner', password: 'password123', remember_me: true });
@@ -36,7 +40,11 @@ async function fixture(browser, { totp = false, initialized = true } = {}) {
   if (path === '/settings') { if (state.failAfterReplay && state.replayCalls) return route.abort('internetdisconnected'); if (method === 'PATCH') Object.assign(settings, request.postDataJSON()); return json(settings); }
   if (path === '/timewheel/categories') return json(categories);
   if (path === '/timewheel/records') return json({ records, first_record_start_at: settings.first_record_start_at, latest_record_end_at: records.at(-1)?.end_at ?? null, server_now: iso(0) });
-  if (path === '/timewheel/records/quick') { state.quickCalls++; const body = request.postDataJSON(); const r = { ...records[0], id: 'quick', activity_type_id: body.activity_type_id, start_at: records.at(-1).end_at, end_at: iso(0) }; records.push(r); return json(r); }
+  if (path === '/timewheel/records/quick') {
+   state.quickCalls++;
+   if (await state.quickGate === false) return route.fulfill({ status: 409, json: { detail: '保存失败' } });
+   const body = request.postDataJSON(); const r = { ...records[0], id: 'quick', activity_type_id: body.activity_type_id, start_at: records.at(-1).end_at, end_at: iso(0) }; records.push(r); return json(r);
+  }
   if (path === '/timewheel/records/backfill') { const body = request.postDataJSON(); const r = { ...records[0], id: 'backfill', ...body, start_at: records.at(-1).end_at }; records.push(r); return json(r); }
   if (path === '/timewheel/records/mark-unrecorded') return json([]);
   if (path === '/timewheel/records/r' && method === 'PATCH') { state.editCalls++; Object.assign(records[0], request.postDataJSON()); return json(records[0]); }
@@ -84,6 +92,101 @@ async function fixture(browser, { totp = false, initialized = true } = {}) {
  };
  return { context, page, state, errors, login, emit, refresh, settings, todos };
 }
+
+for (const surface of ['desktop', 'web mobile', 'web desktop']) {
+ test(`${surface} fills the wheel before quick save responds and rolls back on failure`, async ({ browser }) => {
+  const { context, page, state, login } = await fixture(browser);
+  let release;
+  try {
+   await page.emulateMedia({ reducedMotion: 'no-preference' });
+   await login();
+   await expect(page.locator('.timewheel-svg')).toBeVisible();
+   if (surface !== 'desktop') {
+    await page.setViewportSize({ width: surface === 'web mobile' ? 390 : 1440, height: 960 });
+    await page.goto(`${origin}/timewheel?date=${day}`);
+   }
+   const quick = page.getByRole('button', { name: '阅读', exact: true });
+   const preview = page.locator('[data-wheel-record^="offline:saving:"]');
+   state.quickGate = new Promise(resolve => { release = resolve; });
+   await quick.click();
+   await expect(preview).toHaveAttribute('data-wheel-filling', '');
+   await expect.poll(() => state.quickCalls).toBe(1);
+   await expect(quick).toBeDisabled();
+   release(false);
+   await expect(preview).toHaveCount(0);
+   await expect(quick).toBeEnabled();
+
+   state.quickGate = new Promise(resolve => { release = resolve; });
+   await quick.click();
+   await expect(preview).toHaveCount(1);
+   await expect(preview).not.toHaveAttribute('data-wheel-filling', '');
+   release(true);
+   await expect(page.locator('[data-wheel-record="quick"]')).toHaveCount(1);
+   await expect(page.locator('[data-wheel-record="quick"]')).not.toHaveAttribute('data-wheel-filling', '');
+   await expect(preview).toHaveCount(0);
+   expect(state.quickCalls).toBe(2);
+  } finally { release?.(false); await context.close(); }
+ });
+}
+
+for (const desktop of [false, true]) {
+ test(`${desktop ? 'desktop' : 'web'} previews todo completion and journal counts before acknowledging writes`, async ({ browser }) => {
+  const { context, page, login, state } = await fixture(browser);
+  let release;
+  const gate = path => { state.actionGate = { path, promise: new Promise(resolve => { release = resolve; }) }; };
+  try {
+   await login(); await expect(page.locator('.timewheel-svg')).toBeVisible();
+   if (desktop) await page.getByRole('tab', { name: '待办', exact: true }).click();
+   else await page.goto(origin + '/todo');
+   const todo = page.getByRole(desktop ? 'checkbox' : 'button', { name: /待办 1/ });
+   gate('/todos/1/complete');
+   await todo.click();
+   await expect(todo).toHaveAttribute(desktop ? 'aria-checked' : 'aria-pressed', 'true');
+   release(false);
+   await expect(todo).toHaveAttribute(desktop ? 'aria-checked' : 'aria-pressed', 'false');
+   await expect(todo).toBeEnabled();
+
+   if (desktop) await page.getByRole('tab', { name: '日志', exact: true }).click();
+   else await page.goto(origin + '/journal?date=' + day);
+   const increment = page.getByRole('button', { name: desktop ? '喝水 +1' : /喝水.*点击加一次/ });
+   const count = page.getByRole('button', { name: desktop ? '清空喝水' : /清空 喝水/ });
+   gate('/journal/entries/increment');
+   await increment.click();
+   await expect(count).toHaveText('2');
+   release(false);
+   await expect(count).toHaveText('1');
+   await expect(increment).toBeEnabled();
+   gate('/journal/entries/increment');
+   await increment.click();
+   await expect(count).toHaveText('2');
+   release(true);
+   await expect(increment).toBeEnabled();
+   await expect(count).toHaveText('2');
+  } finally { release?.(false); await context.close(); }
+ });
+}
+
+test('manual wheel edits preview while saving and reopen the draft after rejection', async ({ browser }) => {
+ const { context, page, login, state } = await fixture(browser);
+ let release;
+ try {
+  await login(); await expect(page.locator('.timewheel-svg')).toBeVisible();
+  await page.goto(origin + '/timewheel?date=' + day);
+  const record = page.locator('[data-wheel-record="r"]');
+  await record.click();
+  const input = page.getByLabel('结束日期与时间', { exact: true });
+  await input.fill(day + 'T08:30:00');
+  const draft = await input.inputValue();
+  state.actionGate = { path: '/timewheel/records/r', promise: new Promise(resolve => { release = resolve; }) };
+  await page.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(record).toHaveAttribute('data-wheel-end', String(8.5 / 24 * Math.PI * 2));
+  await expect(page.getByRole('dialog')).toBeHidden();
+  release(false);
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(input).toHaveValue(draft);
+  await expect(record).toHaveAttribute('data-wheel-end', String(9 / 24 * Math.PI * 2));
+ } finally { release?.(false); await context.close(); }
+});
 
 for (const reducedMotion of ['no-preference', 'reduce']) {
  test(`desktop press, sliding tabs, confirmation and wheel fill respect ${reducedMotion}`, async ({ browser }) => {

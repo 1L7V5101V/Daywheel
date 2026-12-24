@@ -1,3 +1,4 @@
+import Button from '../../components/shared/Button';
 import { useRef, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
@@ -27,12 +28,13 @@ export default function CalendarPage() {
  const { view, date } = parseCalendarView(search.toString(), localDate());
  const range = viewRangeBounds(view, date), tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
  const [busy, setBusy] = useState(false), busyRef = useRef(false), [failure, setFailure] = useState('');
+ const [pendingSource, setPendingSource] = useState<{ id: string; selected: boolean }>();
  const timeGridScroll = useRef<number | null>(null);
  const sources = useQuery({ queryKey: ['calendar', 'sources'], queryFn: calendarApi.calendars });
  const events = useQuery({ queryKey: ['calendar', 'events', range.fromUtc, range.toUtc, tz], queryFn: () => calendarApi.events({ from: range.fromUtc, to: range.toUtc, tz }), placeholderData: keepPreviousData });
  const eventEditor = useCalendarEventEditor({ sources: sources.data ?? [], disabled: busy });
  const writable = eventEditor.canCreate, locked = busy || eventEditor.locked;
- const occurrences = eventEditor.preview(events.data?.occurrences ?? []);
+ const occurrences = eventEditor.preview(events.data?.occurrences ?? []).filter(item => pendingSource?.selected !== false || item.calendar_id !== pendingSource.id);
  function navigate(nextView: CalendarView, nextDate: string) {
   const params = new URLSearchParams(search); params.set('view', nextView); params.set('date', nextDate); setSearch(params);
  }
@@ -41,7 +43,7 @@ export default function CalendarPage() {
   busyRef.current = true; setBusy(true); setFailure('');
   try { await action(); await queryClient.invalidateQueries({ queryKey: ['calendar'] }); }
   catch (error) { setFailure(calendarFailure(error)); }
-  finally { busyRef.current = false; setBusy(false); }
+  finally { busyRef.current = false; setBusy(false); setPendingSource(undefined); }
  }
  function create(prefill?: EventPrefill) {
   setFailure(''); eventEditor.create(prefill ?? { is_all_day: false, ...computeRescheduledRange({ targetDay: date, startMin: 540, endMin: 600 }) });
@@ -50,13 +52,17 @@ export default function CalendarPage() {
  useContentMotion(content, view + date, Number(date.replaceAll('-', '')) * 3 + ['day', 'week', 'month'].indexOf(view));
  const viewName = { day: '日', week: '周', month: '月' }[view];
  return <section className="calendar-page module-page" aria-busy={busy || eventEditor.busy || events.isFetching}>
-  <header className="calendar-heading"><h1>日历</h1><button className="primary" aria-label="+ 新建日程" disabled={!writable || locked} onClick={() => create()}><Plus size={20} aria-hidden="true"/>新建日程</button></header>
+  <header className="calendar-heading"><h1>日历</h1><Button className="primary" aria-label="+ 新建日程" disabled={!writable || locked} onClick={() => create()}><Plus size={20} aria-hidden="true"/>新建日程</Button></header>
   <div className="calendar-toolbar">
-   <div className="calendar-navigation"><button className="calendar-today" disabled={locked} onClick={() => navigate(view, localDate())}>今天</button><button className="calendar-step" aria-label={`上一${viewName}`} title={`上一${viewName}`} disabled={locked} onClick={() => navigate(view, shiftAnchor(view, date, -1))}><ChevronLeft size={20}/></button><button className="calendar-step" aria-label={`下一${viewName}`} title={`下一${viewName}`} disabled={locked} onClick={() => navigate(view, shiftAnchor(view, date, 1))}><ChevronRight size={20}/></button></div>
+   <div className="calendar-navigation"><Button className="calendar-today" disabled={locked} onClick={() => navigate(view, localDate())}>今天</Button><button className="calendar-step" aria-label={`上一${viewName}`} title={`上一${viewName}`} disabled={locked} onClick={() => navigate(view, shiftAnchor(view, date, -1))}><ChevronLeft size={20}/></button><button className="calendar-step" aria-label={`下一${viewName}`} title={`下一${viewName}`} disabled={locked} onClick={() => navigate(view, shiftAnchor(view, date, 1))}><ChevronRight size={20}/></button></div>
    <span className="calendar-range font-mono-time" aria-live="polite" title={range.label}>{calendarPeriod(view, date, range.days)}</span>
-   <MotionNav as="div" selected={view} className="calendar-view-tabs" aria-label="日历视图">{(['day', 'week', 'month'] as const).map(value => <button key={value} aria-pressed={view === value} disabled={locked} onClick={() => navigate(value, date)}>{{ day: '日', week: '周', month: '月' }[value]}</button>)}</MotionNav>
+   <MotionNav segmented as="div" selected={view} className="calendar-view-tabs" aria-label="日历视图">{(['day', 'week', 'month'] as const).map(value => <button key={value} aria-pressed={view === value} disabled={locked} onClick={() => navigate(value, date)}>{{ day: '日', week: '周', month: '月' }[value]}</button>)}</MotionNav>
   </div>
-  <div className="calendar-sources" aria-label="显示的日历">{sources.data?.map(source => <button key={source.id} aria-pressed={source.is_selected} disabled={locked} onClick={() => void mutate(() => calendarApi.updateCalendar(source.id, { is_selected: !source.is_selected }))}><i className="activity-dot" style={{ background: source.color }}/>{source.name}{(source.read_only || source.source_type === 'google') && <small className="badge">只读</small>}</button>)}</div>
+  <div className="calendar-sources" aria-label="显示的日历">{sources.data?.map(source => <button key={source.id} aria-pressed={pendingSource?.id === source.id ? pendingSource.selected : source.is_selected} disabled={locked} onClick={() => void mutate(() => {
+   const selected = !source.is_selected;
+   setPendingSource({ id: source.id, selected });
+   return calendarApi.updateCalendar(source.id, { is_selected: selected });
+  })}><i className="activity-dot" style={{ background: source.color }}/>{source.name}{(source.read_only || source.source_type === 'google') && <small className="badge">只读</small>}</button>)}</div>
   {sources.error && <LoadError error={sources.error} retry={() => void sources.refetch()}/>}{events.error && <LoadError error={events.error} retry={() => void events.refetch()}/>}
   {failure && <p className="feedback error" role="alert">{failure}</p>}{busy && <p className="feedback action-toast action-toast-delayed" role="status">保存中…</p>}
   {eventEditor.feedback}

@@ -14,7 +14,11 @@ export const commonOccurrence = (summary: JournalSummary, selectedCount: number)
 export function toggleJournalItem(ids: string[], id: string): string[] {
  return ids.includes(id) ? ids.filter(value => value !== id) : ids.length < 5 ? [...ids, id] : ids;
 }
-// Apply only an acknowledged response, preserving other days in the loaded week.
+export function previewJournalEntry(entries: readonly JournalEntry[], item_id: string, entry_date: string, at: string) {
+ const existing = entries.find(entry => entry.item_id === item_id && entry.entry_date === entry_date);
+ return existing ? { ...existing, count: Math.min(99, existing.count + 1) } :
+  { id: 'pending:' + item_id, user_id: '', item_id, entry_date, count: 1, version: 0, created_at: at, updated_at: at };
+}
 export function applyJournalEntry(data: JournalEntries, result: JournalEntry | { item_id: string; entry_date: string; count: 0 }): JournalEntries {
  const entries = data.entries.filter(entry => entry.item_id !== result.item_id || entry.entry_date !== result.entry_date);
  if (result.count > 0) entries.push(result as JournalEntry);

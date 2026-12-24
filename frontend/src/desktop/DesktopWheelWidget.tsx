@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from 'react';
 import TimeWheelSvg from '../components/shared/TimeWheelSvg';
 import type { Categories, Records, Selection } from '../api/timewheel';
 import type { CalendarOccurrence } from '../api/calendar';
@@ -6,18 +6,22 @@ import type { OfflineIntentType } from '../api/sync';
 import { clock, localDate, localInput, toWholeSecondIso } from '../lib/timewheel';
 import { desktopNextEvent, unrecordedMinutes } from './widgetModel';
 
+const GlassLayer = lazy(() => import('../vendor/liquid-glass/glass-layer')
+ .catch(() => ({ default: () => <></> })));
+const DESKTOP_QUICK_GLASS_OPTICS = { light: 0.62, rim: 0.58, rimWidth: 0.55, bevel: 0.38, fresnel: 0.42, inner: 0.16, reflection: 0.42, shadow: 0.14, shadowOffset: 0.32 };
+
 function QuickActivity({ name, color, disabled, onQuick, onLong, unrecorded = false }: { name: string; color: string; disabled: boolean; onQuick: () => void; onLong: () => void; unrecorded?: boolean }) {
  const press = useRef<{ x: number; y: number; long: boolean; moved: boolean; timer: ReturnType<typeof setTimeout> } | null>(null);
  const suppressClick = useRef(false);
  function cancel() { if (press.current) clearTimeout(press.current.timer); press.current = null; }
  useEffect(() => cancel, []);
- return <button className={'desktop-quick-activity' + (unrecorded ? ' is-unrecorded' : '')} style={{ '--activity-color': color } as CSSProperties} disabled={disabled}
-  onPointerDown={e => { if (e.button !== 0) return; suppressClick.current = false; press.current = { x: e.clientX, y: e.clientY, long: false, moved: false, timer: setTimeout(() => { if (press.current && !press.current.moved) { press.current.long = true; onLong(); } }, 450) }; }}
+ return <button data-glass-host="" data-glass-tempo="quick" className={'desktop-quick-activity' + (unrecorded ? ' is-unrecorded' : '')} style={{ '--activity-color': color } as CSSProperties} disabled={disabled}
+  onPointerDown={e => { if (e.button !== 0) return; const box = e.currentTarget.getBoundingClientRect(); e.currentTarget.style.setProperty('--glow-x', (e.clientX - box.left) + 'px'); e.currentTarget.style.setProperty('--glow-y', (e.clientY - box.top) + 'px'); suppressClick.current = false; press.current = { x: e.clientX, y: e.clientY, long: false, moved: false, timer: setTimeout(() => { if (press.current && !press.current.moved) { press.current.long = true; onLong(); } }, 450) }; }}
   onPointerMove={e => { const p = press.current; if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 8) { p.moved = true; clearTimeout(p.timer); } }}
   onPointerUp={() => { suppressClick.current = !!press.current?.long || !!press.current?.moved; cancel(); }}
   onPointerCancel={() => { suppressClick.current = true; cancel(); }} onPointerLeave={cancel}
   onClick={() => { if (suppressClick.current) { suppressClick.current = false; return; } onQuick(); }}
-  onKeyDown={e => { if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); onLong(); } }}>{name}</button>;
+  onKeyDown={e => { if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); onLong(); } }}><Suspense fallback={null}><GlassLayer material="tinted" optics={DESKTOP_QUICK_GLASS_OPTICS}/></Suspense><span>{name}</span></button>;
 }
 export default function DesktopWheelWidget({ snapshot, categories, occurrences, now, busy, onIntent, onHistory, onOpenCalendar, notice }: {
  snapshot: Records; categories: Categories; occurrences: CalendarOccurrence[]; now: number; busy: boolean;
@@ -32,10 +36,10 @@ export default function DesktopWheelWidget({ snapshot, categories, occurrences, 
  const activeTypes = categories.display_order.filter(type => !type.archived_at && !type.archived_with_category);
  const start = Math.max(snapshot.first_record_start_at ? Date.parse(snapshot.first_record_start_at) : now, ...snapshot.records.filter(r => !r.deleted_at).map(r => Date.parse(r.end_at)));
  useEffect(() => {
-  if (redLineEnd !== null && (!snapshot.first_record_start_at || start >= redLineEnd || backfill)) {
+  if (!busy && redLineEnd !== null && (!snapshot.first_record_start_at || start >= redLineEnd || backfill)) {
    setRedLineEnd(null);
   }
- }, [redLineEnd, snapshot.first_record_start_at, start, backfill]);
+ }, [busy, redLineEnd, snapshot.first_record_start_at, start, backfill]);
  function long(selection: Selection, color: string) {
   if (!snapshot.first_record_start_at) { notice('先单击一个活动开始记录'); return; }
   if (start >= now) { notice('占位期结束后可继续记录'); return; }
@@ -64,7 +68,13 @@ export default function DesktopWheelWidget({ snapshot, categories, occurrences, 
   void onIntent('timewheel.quick', { activity_type_id: selection.activity_type_id });
  }
  async function commit() {
-  if (backfill && backfill.end > start && await onIntent('timewheel.backfill', { activity_type_id: backfill.activity_type_id, is_unrecorded: backfill.is_unrecorded, end_at: toWholeSecondIso(backfill.end) })) setBackfill(null);
+  if (busy || !backfill || backfill.end <= start) return;
+  const draft = backfill;
+  setBackfill(null);
+  const saved = await onIntent('timewheel.backfill', {
+   activity_type_id: draft.activity_type_id, is_unrecorded: draft.is_unrecorded, end_at: toWholeSecondIso(draft.end),
+  });
+  if (!saved) setBackfill(draft);
  }
  return <section className="desktop-wheel-panel" aria-label="时间轮">
   <TimeWheelSvg day={day} now={now} records={snapshot.records} categories={categories} anchor={snapshot.first_record_start_at} disabled={busy}

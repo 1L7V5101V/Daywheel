@@ -119,6 +119,8 @@ for (const width of [1440, 390]) for (const host of hosts) {
    await expect.poll(() => model.writes.length).toBe(1);
    await form(page).locator('form').evaluate(element => { element.requestSubmit(); element.requestSubmit(); });
    await expect(form(page).getByRole('button', { name: '保存中…', exact: true })).toBeDisabled();
+   const preview = page.locator(host.items).filter({ hasText: '保留草稿' });
+   await expect(preview).toHaveCount(1);
    await page.keyboard.press('Escape');
    await expect(form(page)).toBeVisible();
    await page.mouse.click(2, 2);
@@ -126,6 +128,7 @@ for (const width of [1440, 390]) for (const host of hosts) {
    expect(model.writes).toHaveLength(1);
    failedWrite.resolve();
    await expect(form(page).getByRole('alert')).toContainText('未保存');
+   await expect(preview).toHaveCount(0);
    await expect(form(page).getByLabel('标题', { exact: true })).toHaveValue('保留草稿');
 
    const refreshed = deferred(); model.refreshGate = refreshed;

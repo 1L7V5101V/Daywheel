@@ -1,5 +1,9 @@
 import type { TodoResponse } from '../api/todos';
 export const normalizeTitle = (title: string) => title.trim().toLowerCase();
+export function previewNewTodo(title: string, at: string): TodoResponse {
+ return { id: 'pending:todo', user_id: '', title, normalized_title: normalizeTitle(title), created_at: at,
+  completed_at: null, incomplete_since: at, updated_at: at, deleted_at: null, version: 0 };
+}
 export const matchesTodo = (todo: TodoResponse, query: string) => !todo.deleted_at && !todo.completed_at && normalizeTitle(todo.title).includes(normalizeTitle(query));
 export const hasDuplicate = (todos: TodoResponse[], title: string) => todos.some(todo => !todo.deleted_at && !todo.completed_at && normalizeTitle(todo.title) === normalizeTitle(title));
 export function formatTodoDate(value: string, now = new Date()) {

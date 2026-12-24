@@ -44,7 +44,7 @@ export function enqueueOfflineIntent(input: Omit<OfflineIntentInput, 'intent_id'
 function ordered(queue: readonly OfflineIntentInput[]) {
  return [...queue].sort((a, b) => timestampMilliseconds(a.triggered_at) - timestampMilliseconds(b.triggered_at) || a.client_seq - b.client_seq || a.intent_id.localeCompare(b.intent_id));
 }
-function applyWheelIntent(snapshot: Records, intent: OfflineIntentInput, nowMs: number): { snapshot: Records; preview?: { start_at: string; end_at: string } } {
+function applyWheelIntent(snapshot: Records, intent: OfflineIntentInput, nowMs: number, latestEnd = -Infinity): { snapshot: Records; preview?: { start_at: string; end_at: string } } {
  let records = snapshot.records.map(record => ({ ...record }));
  let first = snapshot.first_record_start_at;
  const at = Math.floor(Math.min(timestampMilliseconds(intent.triggered_at), nowMs) / 1000) * 1000;
@@ -74,11 +74,16 @@ function applyWheelIntent(snapshot: Records, intent: OfflineIntentInput, nowMs: 
  } else if (first && (intent.intent_type === 'timewheel.quick' || intent.intent_type === 'timewheel.backfill')) {
   const end = intent.intent_type === 'timewheel.quick' ? at : Math.min(at, timestampMilliseconds(intent.payload.end_at as string | number));
   const active = records.filter(r => !r.deleted_at);
-  const anchor = Math.max(Date.parse(first), ...active.filter(r => Date.parse(r.start_at) < end).map(r => Date.parse(r.end_at)));
+  const anchor = Math.max(Date.parse(first), latestEnd, ...active.filter(r => Date.parse(r.start_at) < end).map(r => Date.parse(r.end_at)));
   if (!active.some(r => r.is_placeholder && end < Date.parse(r.end_at))) insert(anchor, end, typeof intent.payload.activity_type_id === 'string' ? intent.payload.activity_type_id : null, intent.payload.is_unrecorded === true);
  }
  records.sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at));
  return { snapshot: { ...snapshot, records, first_record_start_at: first, latest_record_end_at: records.filter(r => !r.deleted_at).at(-1)?.end_at ?? null }, preview: span };
+}
+export function previewOnlineTimewheelWrite(snapshot: Records, intent_type: OfflineIntentType, payload: Record<string, unknown>, at: number): Records {
+ const latestEnd = snapshot.latest_record_end_at ? Date.parse(snapshot.latest_record_end_at) : -Infinity;
+ if (latestEnd > at) return snapshot;
+ return applyWheelIntent(snapshot, { intent_type, payload, triggered_at: toWholeSecondIso(at), intent_id: 'saving', client_seq: 0 }, at, latestEnd).snapshot;
 }
 export function computeOfflineTimewheelPreview(snapshot: Records, queue: readonly OfflineIntentInput[], nowMs: number): Records {
  return ordered(queue).reduce((preview, intent) => applyWheelIntent(preview, intent, nowMs).snapshot, { ...snapshot, records: snapshot.records.map(record => ({ ...record })) });

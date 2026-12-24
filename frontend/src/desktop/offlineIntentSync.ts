@@ -9,10 +9,11 @@ import type { Settings } from '../api/types';
 import { localDate, dayRange, toWholeSecondIso } from '../lib/timewheel';
 import { deviceTimezone } from '../lib/theme';
 import { applyJournalEntry } from '../lib/journal';
+import { previewNewTodo } from '../lib/todo';
 import {
  computeOfflineJournalPreview, computeOfflineTimewheelPreview, computeOfflineTodoPreview,
  defaultStorage, enqueueOfflineIntent, offlineIntentPreview, readOfflineQueue, replayOfflineQueue,
- scopedStorage, type StorageLike,
+ previewOnlineTimewheelWrite, scopedStorage, type StorageLike,
 } from './offlineQueue';
 
 export interface DesktopSnapshot {
@@ -28,6 +29,7 @@ interface SyncState {
  snapshot: DesktopSnapshot | null;
  queue: OfflineIntentInput[];
  busy: boolean;
+ preview?: { version: number; patch: Partial<Pick<DesktopSnapshot, 'wheel' | 'todos' | 'journal'>> };
 }
 export function journalDateAt(now: number, timeZone: string): string {
  const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
@@ -75,7 +77,8 @@ export function createOfflineIntentSync({ serverUrl, userId, storage = defaultSt
  };
  const save = (snapshot: DesktopSnapshot) => {
   scoped.setItem('snapshot.v1', JSON.stringify(snapshot));
-  publish({ snapshot });
+  const preview = state.preview;
+  publish({ snapshot, preview: preview?.version === writeVersion ? preview : undefined });
  };
  const reconcileQueue = () => {
   const queue = readOfflineQueue(scoped);
@@ -166,7 +169,11 @@ export function createOfflineIntentSync({ serverUrl, userId, storage = defaultSt
    networkError(error);
    notice((error as Error).message);
    return false;
-  } finally { if (isActive()) publish({ busy: false }); }
+  } finally { if (isActive()) publish({ busy: false, preview: undefined }); }
+ }
+
+ function stage(patch: NonNullable<SyncState['preview']>['patch']) {
+  publish({ preview: { version: writeVersion, patch } });
  }
 
  const act = (type: OfflineIntentType, payload: Record<string, unknown>): Promise<boolean> => {
@@ -181,16 +188,35 @@ export function createOfflineIntentSync({ serverUrl, userId, storage = defaultSt
     if (!offline) background(sync(), isActive);
     return;
    }
+   const base = state.snapshot!;
+   const at = clock();
+   const intent = { intent_type: type, triggered_at: toWholeSecondIso(at), payload, intent_id: 'saving', client_seq: 0 };
+   if (type === 'timewheel.quick' || type === 'timewheel.backfill' || type === 'timewheel.mark_unrecorded')
+    stage({ wheel: previewOnlineTimewheelWrite(base.wheel, type, payload, at) });
+   else if (type === 'todo.complete' || type === 'todo.uncomplete')
+    stage({ todos: computeOfflineTodoPreview(base.todos, [intent]) });
+   else stage({ journal: { ...base.journal, entries: computeOfflineJournalPreview(base.journal.entries, [intent]) } });
    if (type === 'timewheel.quick') await timewheelApi.quick(String(payload.activity_type_id));
    else if (type === 'timewheel.backfill') await timewheelApi.backfill(payload as unknown as Selection & { end_at: string });
    else if (type === 'timewheel.mark_unrecorded') await timewheelApi.markUnrecorded();
-   else if (type === 'todo.complete') await todosApi.complete(String(payload.todo_id));
-   else if (type === 'todo.uncomplete') await todosApi.uncomplete(String(payload.todo_id));
+   else if (type === 'todo.complete' || type === 'todo.uncomplete') {
+    const request = type === 'todo.complete' ? todosApi.complete : todosApi.uncomplete;
+    const result = await request(String(payload.todo_id));
+    if (!isActive()) return;
+    writeVersion++;
+    const current = state.snapshot!;
+    save({ ...current, todos: [...current.todos.filter(todo => todo.id !== result.id), result] });
+    await sync();
+    return;
+   }
    else {
     const item = String(payload.item_id), date = String(payload.entry_date);
     const result = type === 'journal.increment' ? await journalApi.increment(item, date) : await journalApi.clear(item, date);
     if (!isActive()) return;
+    writeVersion++;
     save({ ...state.snapshot!, journal: applyJournalEntry(state.snapshot!.journal, result) });
+    await sync();
+    return;
    }
    if (!isActive()) return;
    writeVersion++;
@@ -201,9 +227,11 @@ export function createOfflineIntentSync({ serverUrl, userId, storage = defaultSt
   if (!active) return Promise.resolve(false);
   if (offline) { notice('当前离线，新增待办需要联网'); return Promise.resolve(false); }
   return write(async isActive => {
-   await todosApi.create(title);
+   if (state.snapshot) stage({ todos: [...computeOfflineTodoPreview(state.snapshot.todos, state.queue), previewNewTodo(title, toWholeSecondIso(clock()))] });
+   const result = await todosApi.create(title);
    if (!isActive()) return;
    writeVersion++;
+   if (state.snapshot) save({ ...state.snapshot, todos: [...state.snapshot.todos.filter(todo => todo.id !== result.id), result] });
    await sync();
   });
  };
@@ -240,12 +268,12 @@ export function createOfflineIntentSync({ serverUrl, userId, storage = defaultSt
    }
   },
   preview(now: number): DesktopSnapshot | null {
-   const { snapshot, queue } = state;
+   const { snapshot, queue, preview } = state;
    return snapshot ? {
     ...snapshot,
-    wheel: computeOfflineTimewheelPreview(snapshot.wheel, queue, now),
-    todos: computeOfflineTodoPreview(snapshot.todos, queue),
-    journal: { ...snapshot.journal, entries: computeOfflineJournalPreview(snapshot.journal.entries, queue) },
+    wheel: preview?.patch.wheel ?? computeOfflineTimewheelPreview(snapshot.wheel, queue, now),
+    todos: preview?.patch.todos ?? computeOfflineTodoPreview(snapshot.todos, queue),
+    journal: preview?.patch.journal ?? { ...snapshot.journal, entries: computeOfflineJournalPreview(snapshot.journal.entries, queue) },
    } : null;
   },
   act, addTodo, sync,
