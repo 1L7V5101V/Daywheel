@@ -2,25 +2,24 @@
 html,body,#root{width:100%;height:100%;overflow:hidden}
 .floating-desktop{position:fixed;inset:0;isolation:isolate;pointer-events:none}
 .card-fluid-layer{position:absolute;inset:0;overflow:visible;pointer-events:none}
-/* Black is alpha-mask data, not a visible theme color. */
-.card-frost-layer{position:absolute;border-radius:28px;pointer-events:none;backdrop-filter:blur(24px) saturate(1.15);-webkit-backdrop-filter:blur(24px) saturate(1.15);mask-image:linear-gradient(to bottom,#000 0%,rgb(0 0 0 / .962) 12.5%,rgb(0 0 0 / .854) 25%,rgb(0 0 0 / .691) 37.5%,rgb(0 0 0 / .5) 50%,rgb(0 0 0 / .309) 62.5%,rgb(0 0 0 / .146) 75%,rgb(0 0 0 / .038) 87.5%,transparent 100%)}
-.card-frost-layer.is-native{overflow:hidden;backdrop-filter:none;-webkit-backdrop-filter:none}
-.card-live-backdrop{position:absolute;left:-32px;top:-32px;max-width:none;filter:blur(18px) saturate(1.08)}
-.card-fluid-shapes,.card-fluid-bridge{fill:white}
-.card-content-layer{position:absolute;pointer-events:auto;overflow:hidden;border-radius:28px;transition:opacity 130ms ease-out}
+.card-sdf-canvas{width:100%;height:100%}
+/* The glass shell and crisp content share the same spring geometry. */
+.card-frost-layer{position:absolute;overflow:hidden;pointer-events:none;backdrop-filter:blur(28px) saturate(1.35);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--text) 11%,transparent),inset 0 1px 0 rgb(255 255 255 / .38),0 12px 34px rgb(0 0 0 / .16)}
+.card-frost-layer.is-native{backdrop-filter:none}
+.card-live-backdrop{position:absolute;left:-32px;top:-32px;max-width:none;filter:blur(24px) saturate(1.35);opacity:.36}
+.card-content-layer{position:absolute;pointer-events:auto;overflow:hidden}
+.card-content-layer[inert]{pointer-events:none}
 .card-content-layer>.desktop-app{width:100%;height:100%;min-height:0;max-width:none;max-height:none;margin:0;background:transparent}
-.floating-desktop[data-card-edge=left] .card-content-layer{border-top-left-radius:0;border-bottom-left-radius:0}
-.floating-desktop[data-card-edge=right] .card-content-layer{border-top-right-radius:0;border-bottom-right-radius:0}
-.floating-desktop[data-card-edge=top] .card-content-layer{border-top-left-radius:0;border-top-right-radius:0}
-.floating-desktop[data-card-edge=bottom] .card-content-layer{border-bottom-left-radius:0;border-bottom-right-radius:0}
-.floating-desktop[data-card-state=DOCKED_COLLAPSED] .card-content-layer{opacity:0;pointer-events:none}
-.floating-desktop[data-card-state=DOCKED_AUTO_HIDDEN] .card-content-layer{pointer-events:none}
+.card-content-layer:has(.card-collapse-button) .desktop-drag-handle{padding-right:32px}
+.card-collapse-button{position:absolute;top:12px;right:12px;width:26px;height:26px;min-height:0;padding:0;border-radius:50%;color:var(--text);background:color-mix(in srgb,var(--text) 9%,transparent)}
 .desktop-drag-handle{cursor:grab;touch-action:none}
 .floating-desktop[data-card-dragging=true] .desktop-drag-handle{cursor:grabbing}
-.card-collapsed-handle{position:absolute;padding:0;min-height:0;min-width:0;border-radius:14px;background:transparent;color:var(--accent);pointer-events:auto;touch-action:none;cursor:grab;transition:background-color 150ms ease-out,scale 150ms ease-out}
-.card-collapsed-handle.is-vertical{writing-mode:vertical-rl}
-.card-collapsed-handle:hover{scale:1.035;background:var(--accent-soft)}
+.card-collapsed-handle{position:absolute;display:grid;place-items:center;padding:0;min-height:0;min-width:0;background:transparent;color:var(--bg);pointer-events:auto;touch-action:none;cursor:grab}
+.card-collapsed-handle[inert]{pointer-events:none}
+.card-collapsed-handle:hover:not(:disabled){background:transparent}
+.card-collapsed-handle svg{transition:scale 150ms ease-out}
 .card-collapsed-handle:active{cursor:grabbing}
+.card-collapsed-handle:active svg{scale:.94}
 .card-edge-hotzone{position:absolute;min-height:0;min-width:0;padding:0;border-radius:0;background:transparent;pointer-events:auto;touch-action:none}
 .card-edge-hotzone:hover:not(:disabled){background:transparent}
 .card-edge-hotzone:focus-visible{outline-offset:-2px}
@@ -30,7 +29,3 @@ html,body,#root{width:100%;height:100%;overflow:hidden}
 .card-debug-details output{font-weight:600;color:var(--accent)}
 .card-debug-details span{color:var(--muted)}
 .card-debug-details button{align-self:flex-start;min-height:26px;padding:2px 8px;font-size:11px}
-@media(prefers-reduced-motion:reduce){
- .card-content-layer,.card-collapsed-handle{transition:none}
- .card-collapsed-handle:hover{scale:none}
-}

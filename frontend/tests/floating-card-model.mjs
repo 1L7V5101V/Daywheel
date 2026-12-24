@@ -24,17 +24,26 @@ for (const [edge, dx, dy, outX, outY] of [
  assert.equal(reduce(collapsed, { type: 'REVEAL' }).state, 'DOCKED_COLLAPSED');
  assert.equal(reduce(collapsed, { type: 'HIDE' }).state, 'DOCKED_COLLAPSED');
  assert.equal(end(begin(collapsed)).state, 'DOCKED_EXPANDED');
- const restored = end(move(begin(collapsed), -outX * 2, -outY * 2));
+ const handle = cardVisual(collapsed);
+ const pointer = { x: handle.x + handle.width / 2, y: handle.y + handle.height / 2 };
+ const held = reduce(collapsed, { type: 'BEGIN', point: pointer, pointerId: 1 });
+ const pull = distance => reduce(held, { type: 'MOVE', point: { x: pointer.x - Math.sign(outX) * distance, y: pointer.y - Math.sign(outY) * distance }, pointerId: 1 });
+ assert.equal(pull(25).state, 'DOCKED_COLLAPSED');
+ assert.ok(nearestEdge(cardVisual(pull(25)), viewport).distances[edge] > 0);
+ assert.equal(end(pull(25)).state, 'DOCKED_COLLAPSED');
+ const restored = end(pull(82));
  assert.equal(restored.state, 'FLOATING');
- const cancel = reduce(move(begin(collapsed), -outX * 2, -outY * 2), { type: 'CANCEL' });
+ const cancel = reduce(pull(82), { type: 'CANCEL' });
  assert.equal(cancel.state, 'DOCKED_COLLAPSED'); assert.deepEqual(cancel.rect, collapsed.rect);
  const small = reduce(collapsed, { type: 'RESIZE', viewport: { width: 240, height: 320 } });
- assert.equal(small.state, 'DOCKED_COLLAPSED'); assert.ok(cardVisual(small).x >= 0 && cardVisual(small).y >= 0);
+ assert.equal(small.state, 'DOCKED_COLLAPSED'); const capsule = cardVisual(small);
+ assert.equal(edge === 'left' || edge === 'right' ? capsule.width : capsule.height, 38);
+ assert.equal(nearestEdge(capsule, small.viewport).distances[edge], -5);
  const large = reduce(small, { type: 'RESIZE', viewport });
  assert.equal(large.rect.width, 340); assert.equal(large.rect.height, 540);
 }
-assert.equal(move(begin(initial()), -368, 0).state, 'FLOATING'); // exactly 32 px
-assert.equal(move(begin(initial()), -369, 0).state, 'MAGNETIC_PREVIEW');
+assert.equal(move(begin(initial()), -376, 0).state, 'FLOATING'); // exactly 24 px
+assert.equal(move(begin(initial()), -377, 0).state, 'MAGNETIC_PREVIEW');
 const dock = end(move(begin(initial()), -380, 0));
 assert.equal(move(begin(dock), -40, 0).state, 'DOCKED_EXPANDED');
 assert.equal(move(begin(dock), -41, 0).state, 'DOCKED_COLLAPSED');

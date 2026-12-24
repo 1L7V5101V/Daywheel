@@ -1,8 +1,9 @@
 //! Windows work-area host for the React floating-card FSM.
 //!
-//! The host spans one monitor. The cursor poller switches native mouse passthrough
-//! using the card/edge/debug hit rectangles, preserving pointer capture during
-//! dragging. Empty desktop space belongs to the applications underneath. Animation geometry is transient and never overwrites
+//! The host spans the virtual desktop. The cursor poller switches native mouse
+//! passthrough using the card/edge/debug hit rectangles, preserving pointer
+//! capture while dragging across monitors. Empty desktop space belongs to the
+//! applications underneath. Animation geometry is transient and never overwrites
 //! the saved expanded card size with the host's monitor-sized dimensions.
 use crate::{main_window, AppState};
 use serde::{Deserialize, Serialize};
@@ -79,35 +80,66 @@ impl CardSurface {
 }
 
 fn refresh(window: &WebviewWindow, surface: &CardSurface) -> Result<Size, String> {
-    let monitor = window
-        .current_monitor()
+    let monitors = window.available_monitors().map_err(|e| e.to_string())?;
+    let primary = window
+        .primary_monitor()
         .map_err(|e| e.to_string())?
-        .or(window.primary_monitor().map_err(|e| e.to_string())?)
+        .or_else(|| monitors.first().cloned())
         .ok_or("No monitor is available")?;
-    let area = monitor.work_area();
-    let scale = monitor.scale_factor();
+
+    // Use the bounding rectangle of all work areas so the transparent host can
+    // retain DOM pointer capture while the card crosses a monitor boundary.
+    // Gaps between monitors remain transparent and are kept click-through by
+    // the native region poller.
+    let mut bounds: Option<(i64, i64, i64, i64)> = None;
+    for monitor in &monitors {
+        let area = monitor.work_area();
+        let left = i64::from(area.position.x);
+        let top = i64::from(area.position.y);
+        let right = left + i64::from(area.size.width);
+        let bottom = top + i64::from(area.size.height);
+        bounds = Some(match bounds {
+            Some((min_x, min_y, max_x, max_y)) => (
+                min_x.min(left),
+                min_y.min(top),
+                max_x.max(right),
+                max_y.max(bottom),
+            ),
+            None => (left, top, right, bottom),
+        });
+    }
+    let (left, top, right, bottom) = bounds.ok_or("No monitor is available")?;
+    let area_position = tauri::PhysicalPosition::new(
+        left.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
+        top.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
+    );
+    let area_size = tauri::PhysicalSize::new(
+        (right - left).clamp(1, i64::from(u32::MAX)) as u32,
+        (bottom - top).clamp(1, i64::from(u32::MAX)) as u32,
+    );
+    let scale = primary.scale_factor();
     let mut g = surface
         .geometry
         .lock()
         .map_err(|_| "Card geometry lock failed")?;
-    if g.x != area.position.x
-        || g.y != area.position.y
-        || g.width != area.size.width
-        || g.height != area.size.height
+    if g.x != area_position.x
+        || g.y != area_position.y
+        || g.width != area_size.width
+        || g.height != area_size.height
         || g.scale != scale
         // Windows can restore a borderless window to its old placement (for
         // example after activation). Repair the host as well as cached metrics.
-        || window.outer_position().map_err(|e| e.to_string())? != area.position
-        || window.outer_size().map_err(|e| e.to_string())? != area.size
+        || window.outer_position().map_err(|e| e.to_string())? != area_position
+        || window.outer_size().map_err(|e| e.to_string())? != area_size
     {
         window
-            .set_position(area.position)
+            .set_position(area_position)
             .map_err(|e| e.to_string())?;
-        window.set_size(area.size).map_err(|e| e.to_string())?;
-        g.x = area.position.x;
-        g.y = area.position.y;
-        g.width = area.size.width;
-        g.height = area.size.height;
+        window.set_size(area_size).map_err(|e| e.to_string())?;
+        g.x = area_position.x;
+        g.y = area_position.y;
+        g.width = area_size.width;
+        g.height = area_size.height;
         g.scale = scale;
     }
     Ok(Size {

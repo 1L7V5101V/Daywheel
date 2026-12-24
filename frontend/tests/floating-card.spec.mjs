@@ -13,28 +13,19 @@ async function drag(page, x, y, dx, dy, release = true) {
  if (release) await page.mouse.up();
 }
 
-test('vertical glass fades smoothly from opaque to clear without fading text', async ({ page }) => {
- await page.addInitScript(() => localStorage.setItem('daywheel.desktop.preferences.v1', JSON.stringify({ opacity: 1 })));
+test('glass shell follows the theme and keeps the foreground clear', async ({ page }) => {
  for (const colorScheme of ['light', 'dark']) {
   await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
   await setup(page);
-  await page.evaluate(() => { document.body.style.background = 'repeating-linear-gradient(25deg, #8bb8cc 0 12px, #ddb088 12px 24px, #75946c 24px 36px)'; });
-  await expect(page.locator('#card-material stop').first()).toHaveAttribute('stop-opacity', '1');
-  await expect(page.locator('#card-material stop').last()).toHaveAttribute('stop-opacity', '0');
-  const gradient = await page.locator('#card-material').evaluate(el => ({
-   vertical: el.getAttribute('x1') === el.getAttribute('x2') && Number(el.getAttribute('y2')) > Number(el.getAttribute('y1')),
-   alpha: [...el.querySelectorAll('stop')].map(stop => Number(stop.getAttribute('stop-opacity'))),
-  }));
-  expect(gradient.vertical).toBe(true);
-  expect(gradient.alpha.every((alpha, i, values) => i === 0 || alpha < values[i - 1] && values[i - 1] - alpha < .08)).toBe(true);
-  const foreground = await page.getByRole('heading', { name: 'Daywheel' }).evaluate(el => {
-   const layers = [];
-   for (let node = el; node; node = node.parentElement) layers.push({ opacity: getComputedStyle(node).opacity, filter: getComputedStyle(node).filter });
-   return layers;
+  await page.evaluate(() => {
+   document.body.style.background = 'repeating-linear-gradient(25deg, #8bb8cc 0 12px, #ddb088 12px 24px, #75946c 24px 36px)';
   });
-  expect(foreground.every(layer => layer.opacity === '1' && layer.filter === 'none')).toBe(true);
-  await expect(page.locator('.card-frost-layer')).toHaveCSS('backdrop-filter', 'blur(24px) saturate(1.15)');
-  expect(await page.locator('.card-frost-layer').evaluate(el => getComputedStyle(el).maskImage)).toContain('rgba(0, 0, 0, 0)');
+  const foreground = page.locator('.card-content-layer');
+  const glass = page.locator('.card-frost-layer');
+  await expect(foreground).toHaveCSS('filter', 'none');
+  await expect(foreground).toHaveCSS('opacity', '1');
+  await expect(glass).toHaveCSS('backdrop-filter', 'blur(28px) saturate(1.35)');
+  await expect(glass).toHaveCSS('border-top-left-radius', '24px');
   await page.screenshot({ path: `test-results/floating-card-material-${colorScheme}.png` });
  }
 });
@@ -43,9 +34,7 @@ async function dockLeft(page, surface) {
  await drag(page, box.x + 80, box.y + 20, -410, 0, false);
  await expect(surface).toHaveAttribute('data-card-state', 'MAGNETIC_PREVIEW');
  await expect(surface).toHaveAttribute('data-card-edge', 'left');
- await expect(page.locator('.card-fluid-shapes')).toHaveAttribute('filter', 'url(#gooey-edge)');
- await expect(page.locator('.card-fluid-bridge')).toHaveCount(1);
- await expect(page.locator('.card-fluid-layer ellipse, .card-fluid-layer circle')).toHaveCount(0);
+ await expect(page.locator('.card-sdf-canvas, svg.card-fluid-layer').filter({ visible: true })).toHaveCount(1);
  await page.screenshot({ path: 'test-results/floating-card-preview.png' });
  await page.mouse.up();
  await expect(surface).toHaveAttribute('data-card-state', 'DOCKED_EXPANDED');
@@ -76,14 +65,29 @@ test('fluid layers, delayed hide, hotzone, strong collapse and inward recovery',
  await handle.hover(); await page.waitForTimeout(350);
  await expect(surface).toHaveAttribute('data-card-state', 'DOCKED_COLLAPSED');
  await page.screenshot({ path: 'test-results/floating-card-collapsed.png' });
- await handle.click(); await expect(surface).toHaveAttribute('data-card-state', 'DOCKED_EXPANDED');
+ const morph = page.evaluate(() => new Promise(resolve => {
+  const panel = document.querySelector('.card-content-layer');
+  const observer = new MutationObserver(() => {
+   if (panel.hasAttribute('inert')) return;
+   observer.disconnect();
+   resolve(panel.getBoundingClientRect().width);
+  });
+  observer.observe(panel, { attributes: true, attributeFilter: ['inert'] });
+ }));
+ await handle.click();
+ await expect(surface).toHaveAttribute('data-card-state', 'DOCKED_EXPANDED');
+ expect(await morph).toBeLessThan(340);
+ await page.getByRole('button', { name: '收起为胶囊' }).click();
+ await expect(surface).toHaveAttribute('data-card-state', 'DOCKED_COLLAPSED');
+ await handle.click();
+ await expect(surface).toHaveAttribute('data-card-state', 'DOCKED_EXPANDED');
  await page.mouse.move(140, 215);
  await expect.poll(async () => (await page.locator('.card-content-layer').boundingBox()).width).toBeGreaterThan(339.8);
  await drag(page, 140, 215, -80, 0);
  await expect(surface).toHaveAttribute('data-card-state', 'DOCKED_COLLAPSED');
- await expect.poll(async () => (await handle.boundingBox()).width).toBeLessThan(28.2);
+ await expect.poll(async () => (await handle.boundingBox()).width).toBeLessThan(38.2);
  const box = await handle.boundingBox();
- await drag(page, box.x + 14, box.y + 40, 120, 0);
+ await drag(page, box.x + 22, box.y + 25, 120, 0);
  await expect(surface).toHaveAttribute('data-card-state', 'FLOATING');
  // Filter stays off the entire content tree, including form controls.
  expect(await page.locator('.card-content-layer').evaluate(el => {
@@ -109,11 +113,15 @@ test('resize, pointer cancellation, keyboard recovery, dark theme and reduced mo
  await page.mouse.up();
  await expect(surface).toHaveAttribute('data-card-state', 'DOCKED_EXPANDED');
  await page.setViewportSize({ width: 240, height: 320 });
+ // Resizing moves the pointer away from the dock. Return through the real reveal strip.
+ await page.mouse.move(4, 100);
+ await expect(surface).toHaveAttribute('data-card-state', 'DOCKED_EXPANDED');
  await page.mouse.move(100, 100);
  await expect.poll(async () => (await page.locator('.card-content-layer').boundingBox()).width).toBe(240);
  const box = await page.locator('.card-content-layer').boundingBox();
  expect(box.x).toBeGreaterThanOrEqual(0); expect(box.y).toBeGreaterThanOrEqual(0);
  expect(box.height).toBe(320);
+ await page.getByRole('button', { name: '收起为胶囊' }).click({ trial: true });
  await page.screenshot({ path: 'test-results/floating-card-dark-small.png' });
  await page.setViewportSize({ width: 1200, height: 900 });
  await expect.poll(async () => (await page.locator('.card-content-layer').boundingBox()).width).toBe(340);
