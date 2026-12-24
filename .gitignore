@@ -26,3 +26,6 @@ desktop/src-tauri/target/
 
 # Local server deployment and maintenance details
 /DEPLOY.md
+
+# Local third-party reference repositories
+/REFFERENCE/
