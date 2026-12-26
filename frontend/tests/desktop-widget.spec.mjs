@@ -252,6 +252,126 @@ test('web journal accepts a new count while an older weekly refresh is delayed',
  } finally { release?.(); await context.close(); }
 });
 
+test('web date change loads the schedule and comparison in parallel and keeps the old day until records arrive', async ({ browser }) => {
+ const { context, page, state, errors } = await fixture(browser);
+ let release;
+ try {
+  state.authenticated = true;
+  await page.goto(origin + '/timewheel?date=' + day);
+  await expect(page.locator('.wheel-schedule-list')).toContainText('即将开会');
+  await expect(page.locator('.comparison-summary')).toBeVisible();
+  const gate = new Promise(resolve => { release = resolve; });
+  const requests = [];
+  await page.route('**/api/v1/**', async route => {
+   const url = new URL(route.request().url()), path = url.pathname.slice('/api/v1'.length);
+   requests.push(path);
+   if (path === '/timewheel/records') await gate;
+   if (path === '/calendar/events') return route.fulfill({ json: {
+    occurrences: [], range_start: url.searchParams.get('from'), range_end: url.searchParams.get('to'), timezone: 'Asia/Hong_Kong',
+   } });
+   return route.fallback();
+  });
+  await page.getByRole('button', { name: '上一天', exact: true }).click();
+  await expect.poll(() => requests.slice().sort()).toEqual(['/calendar/comparison', '/calendar/events', '/timewheel/records']);
+  await expect(page.locator('.timewheel-svg')).toHaveAttribute('aria-label', day + ' 24 小时时间轮');
+  await expect(page.locator('.wheel-schedule-list')).toContainText('即将开会');
+  await expect(page.locator('.quick-activity').first()).toBeDisabled();
+  release();
+  await expect(page.locator('.timewheel-svg')).toHaveAttribute('aria-label', '2026-11-29 24 小时时间轮');
+  await expect(page.locator('.wheel-schedules')).toContainText('当天还没有日程');
+  await expect(page.locator('.quick-activity').first()).toBeEnabled();
+  expect(requests).toHaveLength(3);
+  expect(errors).toEqual([]);
+ } finally { release?.(); await context.close(); }
+});
+
+test('a slow first comparison cannot overwrite a freshly saved activity', async ({ browser }) => {
+ const { context, page, state, errors } = await fixture(browser);
+ let release;
+ try {
+  state.authenticated = true;
+  const gate = new Promise(resolve => { release = resolve; });
+  let reads = 0;
+  await page.route('**/api/v1/calendar/comparison?*', async route => {
+   const first = ++reads === 1;
+   if (first) await gate;
+   const seconds = first ? 3600 : 14400;
+   await route.fulfill({ json: {
+    summary: { planned_seconds: 0, actual_recorded_seconds: seconds, overlap_recorded_seconds: 0, unplanned_actual_seconds: seconds, coverage_ratio: null },
+    days: [],
+   } });
+  });
+  await page.goto(origin + '/timewheel?date=' + day);
+  await expect.poll(() => reads).toBe(1);
+  const quick = page.getByRole('button', { name: '阅读', exact: true });
+  await quick.click();
+  await expect(quick).toBeEnabled();
+  await expect(page.locator('.comparison-summary')).toContainText('4 小时');
+  const done = page.waitForEvent('requestfinished', request => request.url().includes('/calendar/comparison?'));
+  release();
+  await done;
+  await expect(page.locator('.comparison-summary')).toContainText('4 小时');
+  expect(reads).toBe(2);
+  expect(errors).toEqual([]);
+ } finally { release?.(); await context.close(); }
+});
+
+test('web wheel hover leaves unchanged paths intact and an in-day gap opens without a history fetch', async ({ browser }) => {
+ const { context, page, state, errors } = await fixture(browser);
+ try {
+  state.authenticated = true;
+  await page.goto(origin + '/timewheel?date=' + day);
+  const record = page.locator('[data-wheel-record="r"]');
+  await expect(record).toBeVisible();
+  const reads = [];
+  page.on('request', request => {
+   if (new URL(request.url()).pathname.startsWith('/api/v1/timewheel/')) reads.push(request.url());
+  });
+  await record.evaluate(path => {
+   window.wheelWrites = 0;
+   new MutationObserver(changes => { window.wheelWrites += changes.length; }).observe(path, { attributes: true, attributeFilter: ['d'] });
+  });
+  await record.dispatchEvent('mouseover');
+  await expect(page.locator('.wheel-detail')).toContainText('科研');
+  await page.getByRole('button', { name: '新增空缺记录' }).press('Enter');
+  await expect(page.getByRole('dialog', { name: '在空缺内新增记录' })).toBeVisible();
+  await expect(page.getByLabel('开始日期与时间', { exact: true })).toHaveValue(/^2026-11-30T09:00/);
+  await expect(page.getByLabel('结束日期与时间', { exact: true })).toHaveValue(/^2026-11-30T12:00/);
+  expect(await page.evaluate(() => window.wheelWrites)).toBe(0);
+  expect(reads).toEqual([]);
+  expect(errors).toEqual([]);
+ } finally { await context.close(); }
+});
+
+test('a delayed cross-day gap lookup never opens an editor on a different day', async ({ browser }) => {
+ const { context, page, state, errors } = await fixture(browser);
+ let release;
+ try {
+  state.authenticated = true;
+  const gate = new Promise(resolve => { release = resolve; });
+  const anchor = iso(-48 * 60);
+  await page.route('**/api/v1/timewheel/records?*', async route => {
+   const from = new URL(route.request().url()).searchParams.get('from');
+   if (from === anchor) await gate;
+   await route.fulfill({ json: { records: [], first_record_start_at: anchor, latest_record_end_at: null, server_now: iso(0) } });
+  });
+  await page.goto(origin + '/timewheel?date=' + day);
+  await page.getByRole('button', { name: '新增空缺记录' }).press('Enter');
+  await expect(page.getByText('正在读取相邻记录…')).toBeVisible();
+  await page.getByRole('button', { name: '上一天', exact: true }).click();
+  await expect(page.locator('.timewheel-svg')).toHaveAttribute('aria-label', '2026-11-29 24 小时时间轮');
+  await expect(page.locator('.quick-activity').first()).toBeEnabled();
+  const done = page.waitForEvent('requestfinished', request => new URL(request.url()).searchParams.get('from') === anchor);
+  release();
+  await done;
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await page.getByRole('button', { name: '新增空缺记录' }).press('Enter');
+  await expect(page.getByLabel('开始日期与时间', { exact: true })).toHaveValue(/^2026-11-28T12:00/);
+  await expect(page.getByLabel('结束日期与时间', { exact: true })).toHaveValue(/^2026-11-30T12:00/);
+  expect(errors).toEqual([]);
+ } finally { release?.(); await context.close(); }
+});
+
 test('manual wheel edits preview while saving and reopen the draft after rejection', async ({ browser }) => {
  const { context, page, login, state } = await fixture(browser);
  let release;
