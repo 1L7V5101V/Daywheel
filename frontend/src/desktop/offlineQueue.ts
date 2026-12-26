@@ -86,9 +86,12 @@ export function previewOnlineTimewheelWrite(snapshot: Records, intent_type: Offl
  return applyWheelIntent(snapshot, { intent_type, payload, triggered_at: toWholeSecondIso(at), intent_id: 'saving', client_seq: 0 }, at, latestEnd).snapshot;
 }
 export function computeOfflineTimewheelPreview(snapshot: Records, queue: readonly OfflineIntentInput[], nowMs: number): Records {
- return ordered(queue).reduce((preview, intent) => applyWheelIntent(preview, intent, nowMs).snapshot, { ...snapshot, records: snapshot.records.map(record => ({ ...record })) });
+ const intents = queue.filter(intent => intent.intent_type.startsWith('timewheel.'));
+ if (!intents.length) return snapshot;
+ return ordered(intents).reduce((preview, intent) => applyWheelIntent(preview, intent, nowMs).snapshot, snapshot);
 }
 export function offlineIntentPreview(snapshot: Records, queue: readonly OfflineIntentInput[], intent: OfflineIntentInput, nowMs: number) {
+ if (!intent.intent_type.startsWith('timewheel.')) return undefined;
  return applyWheelIntent(computeOfflineTimewheelPreview(snapshot, queue, nowMs), intent, nowMs).preview;
 }
 export function computeOfflineTodoPreview(todos: readonly TodoResponse[], queue: readonly OfflineIntentInput[]): TodoResponse[] {

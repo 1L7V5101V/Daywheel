@@ -7,7 +7,7 @@ import { calendarApi, type CalendarOccurrence } from '../api/calendar';
 import { syncApi, type OfflineIntentInput, type OfflineIntentType } from '../api/sync';
 import type { Settings } from '../api/types';
 import { localDate, dayRange, toWholeSecondIso } from '../lib/timewheel';
-import { deviceTimezone } from '../lib/theme';
+import { deviceTimezone, timestampMilliseconds } from '../lib/theme';
 import { applyJournalEntry } from '../lib/journal';
 import { previewNewTodo } from '../lib/todo';
 import {
@@ -60,6 +60,7 @@ export function createOfflineIntentSync({ serverUrl, userId, storage = defaultSt
   return { snapshot, queue, busy: false };
  };
  let state = cachedState();
+ let cachedPreview: { validFrom: number; value: DesktopSnapshot } | undefined;
  let active = false, generation = 0, writeVersion = 0;
  let syncFlight: Promise<void> | null = null;
  const listeners = new Set<() => void>();
@@ -68,6 +69,7 @@ export function createOfflineIntentSync({ serverUrl, userId, storage = defaultSt
   return () => active && generation === run;
  };
  const publish = (patch: Partial<SyncState>) => {
+  cachedPreview = undefined;
   state = { ...state, ...patch };
   listeners.forEach(listener => listener());
  };
@@ -269,12 +271,21 @@ export function createOfflineIntentSync({ serverUrl, userId, storage = defaultSt
   },
   preview(now: number): DesktopSnapshot | null {
    const { snapshot, queue, preview } = state;
-   return snapshot ? {
+   if (!snapshot) return null;
+   if (!queue.length) return preview ? { ...snapshot, ...preview.patch } : snapshot;
+   if (cachedPreview && now >= cachedPreview.validFrom) return cachedPreview.value;
+   const value = {
     ...snapshot,
     wheel: preview?.patch.wheel ?? computeOfflineTimewheelPreview(snapshot.wheel, queue, now),
     todos: preview?.patch.todos ?? computeOfflineTodoPreview(snapshot.todos, queue),
     journal: preview?.patch.journal ?? { ...snapshot.journal, entries: computeOfflineJournalPreview(snapshot.journal.entries, queue) },
-   } : null;
+   };
+   // Wheel intents clamp future timestamps to the clock. Once all have elapsed,
+   // the same overlay is valid across ticks until the next state change.
+   const validFrom = queue.reduce((latest, intent) => intent.intent_type.startsWith('timewheel.')
+    ? Math.max(latest, timestampMilliseconds(intent.triggered_at)) : latest, -Infinity);
+   if (now >= validFrom) cachedPreview = { validFrom, value };
+   return value;
   },
   act, addTodo, sync,
  };

@@ -75,6 +75,27 @@ await check('Offline previews survive recreation while authoritative storage and
  } finally { fixture.close(); }
 });
 
+await check('Clock ticks reuse stable previews without freezing future actions or new queue entries', async () => {
+ const at = Date.parse('2026-11-30T13:00:00Z');
+ const fixture = desktopDataFixture({ offline: true, clock: () => at });
+ try {
+  await fixture.start();
+  const session = fixture.session;
+  assert.equal(session.preview(at), session.getState().snapshot);
+  await session.act('timewheel.quick', { activity_type_id: 'a' });
+  const settled = session.preview(at);
+  assert.equal(session.preview(at + 1000), settled);
+  for (const earlier of [at - 2000, at - 1000]) {
+   assert.equal(Date.parse(session.preview(earlier).wheel.first_record_start_at), earlier);
+  }
+  assert.equal(session.preview(at).wheel.first_record_start_at, '2026-11-30T13:00:00Z');
+  await session.act('journal.increment', { item_id: 'water', entry_date: '2026-11-30' });
+  assert.equal(session.preview(at).journal.entries[0].count, 1);
+  assert.deepEqual(settled.journal.entries, []);
+  assert.deepEqual(session.getState().snapshot.wheel.records, []);
+ } finally { fixture.close(); }
+});
+
 await check('Confirmed replay survives a failed refresh and retry never resends acknowledged intents', async () => {
  const fixture = desktopDataFixture({ pending: 1 });
  try {

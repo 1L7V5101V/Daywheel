@@ -90,6 +90,15 @@ await check('Timewheel preview quick, same-type merge, backfill clamp and server
  assert.equal(clamp.records.at(-1).end_at, iso(35));
  assert.deepEqual(offlineIntentPreview(base, [], intent('timewheel.quick', 20, { activity_type_id: 'a' }), ms(50)), { start_at: iso(10), end_at: iso(20) });
 });
+await check('Unrelated intents skip wheel replay and mixed queues keep the same history', () => {
+ const base = snapshot([record('one', 0, 10), record('two', 20, 30)]);
+ const other = [intent('journal.increment', 15), intent('todo.complete', 25)];
+ const wheel = [intent('timewheel.mark_unrecorded', 40)];
+ assert.equal(computeOfflineTimewheelPreview(base, [], ms(60)), base);
+ assert.equal(computeOfflineTimewheelPreview(base, other, ms(60)), base);
+ assert.equal(offlineIntentPreview(base, wheel, other[0], ms(60)), undefined);
+ assert.deepEqual(computeOfflineTimewheelPreview(base, [...other, ...wheel], ms(60)), computeOfflineTimewheelPreview(base, wheel, ms(60)));
+});
 await check('First-quick placeholder, occupied intervals, numeric timestamps, mark-unrecorded gaps and deleted rows', () => {
  const first = computeOfflineTimewheelPreview(snapshot([], null), [intent('timewheel.quick', 10, { activity_type_id: 'a' })], ms(20));
  assert.equal(first.first_record_start_at, iso(10)); assert.equal(first.records[0].end_at, iso(11)); assert.equal(first.records[0].is_placeholder, true);
