@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from 'react';
+import DateInput from '../components/shared/DateInput';
 import TimeWheelSvg from '../components/shared/TimeWheelSvg';
 import type { Categories, Records, Selection } from '../api/timewheel';
 import type { CalendarOccurrence } from '../api/calendar';
@@ -88,8 +89,8 @@ export default function DesktopWheelWidget({ snapshot, categories, occurrences, 
   <p className="desktop-unrecorded" data-testid="unrecorded">{unrecorded === null ? '单击第一个活动，开始今天的记录' : <>待记录 <span className="font-mono-time">{unrecorded}m</span></>}</p>
   {next && <button className="desktop-next-event" onClick={onOpenCalendar} data-testid="next-event"><span>{next.mode === 'in_progress' ? '正在进行' : `${next.minutes} 分钟后`} · {clock(next.occurrence.start_at!)}</span><strong>{next.occurrence.title}</strong></button>}
   {backfill ? <form className="desktop-backfill" onSubmit={e => { e.preventDefault(); void commit(); }}>
-   <label>补录截至<input type="datetime-local" step="1" required min={localInput(start + 1000)} max={localInput(now)} value={localInput(backfill.end)} onChange={e => { const value = +new Date(e.target.value); if (Number.isFinite(value)) setBackfill({ ...backfill, end: value }); }}/></label>
-   <small>拖动圆盘选择结束时间</small><div><button type="submit" disabled={busy || backfill.end <= start}>确认补录</button><button type="button" onClick={() => setBackfill(null)}>取消</button></div>
+   <label>补录截至<DateInput disabled={busy} type="datetime-local" step="1" required min={localInput(start + 1000)} max={localInput(now)} value={localInput(backfill.end)} onChange={e => { const value = +new Date(e.target.value); if (Number.isFinite(value)) setBackfill({ ...backfill, end: value }); }}/></label>
+   <small>点时间微调，或拖动圆盘选择终点</small><div><button type="submit" disabled={busy || backfill.end <= start}>确认补录</button><button type="button" onClick={() => setBackfill(null)}>取消</button></div>
   </form> : <>
    {redLineEnd !== null && <div className="desktop-red-line-banner"><span>红线终点 <strong className="font-mono-time">{clock(redLineEnd)}</strong></span><button type="button" disabled={busy} onClick={() => setRedLineEnd(null)}>恢复当前</button></div>}
    <div className="desktop-quick-grid" aria-label="快捷活动">

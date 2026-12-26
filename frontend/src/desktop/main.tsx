@@ -3,6 +3,7 @@ import DesktopApp from './DesktopApp';
 import { createDesktopBridge, installDesktopTransport } from './desktopBridge';
 import '../theme.css';
 import './desktop.css';
+import '../date-picker.css';
 import '../interactions.css';
 import '../wheel-motion.css';
 import './desktop-motion.css';

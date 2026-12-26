@@ -132,3 +132,13 @@ ul{list-style:none}
 .red-line-handle:focus-visible .red-line-knob{stroke:var(--focus);stroke-width:2.5}
 .desktop-red-line-banner{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 10px;margin-bottom:6px;border-radius:var(--radius-control);background:color-mix(in srgb,#bb5558 12%,var(--surface));font-size:11px;flex-shrink:0}
 .desktop-red-line-banner button{min-height:26px;padding:3px 8px;font-size:11px;background:var(--surface);border-radius:10px}
+
+/* The picker is portalled to body, outside the scrollable backfill form. */
+.date-popover,.desktop-backfill { --track:var(--field); --tint:var(--accent); --hairline:var(--line) }
+.desktop-backfill .date-field-clock { background:var(--accent-soft) }
+.desktop-backfill .date-field>input[type=datetime-local] { min-height:42px; padding-right:40px }
+.date-popover { isolation:isolate; padding:12px; font-size:14px }
+.date-popover-scroll { position:relative }
+.date-popover .date-picker-days button { max-width:100% }
+.date-popover .date-picker-heading button { padding-inline:5px }
+.date-popover .date-picker-footer button { padding-inline:8px }

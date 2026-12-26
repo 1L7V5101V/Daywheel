@@ -525,3 +525,39 @@ test('logout invalidates an in-flight replay and preserves pending work for the 
   expect(errors).toEqual([]);
  } finally { release?.(); await context.close(); }
 });
+
+for (const [width, height] of [[340, 540], [300, 420]]) {
+ test(`desktop backfill clock keeps seconds and defers submission at ${width}px`, async ({ browser }) => {
+  const { context, page, errors, login } = await fixture(browser);
+  const writes = [];
+  page.on('request', request => {
+   if (request.url().endsWith('/records/backfill')) writes.push(request.postDataJSON());
+  });
+  await page.setViewportSize({ width, height });
+  await login();
+  await page.getByRole('button', { name: '科研', exact: true }).press('Shift+Enter');
+  const field = page.getByLabel('补录截至', { exact: true });
+  const initial = await field.inputValue();
+  const trigger = page.getByRole('button', { name: /^修改时间/ });
+  const picker = page.getByRole('dialog', { name: '选择日期' });
+  await trigger.click();
+  await expect(picker.getByText('+5 分', { exact: true })).toBeDisabled();
+  await picker.getByText('−15 分', { exact: true }).click();
+  await picker.getByRole('spinbutton', { name: '秒' }).press('ArrowUp');
+  await picker.getByText('返回月历').click();
+  await expect(picker.getByLabel('时间', { exact: true })).toHaveValue('11:45:01');
+  await page.keyboard.press('Escape');
+  await expect(field).toHaveValue(initial);
+  await trigger.click();
+  await picker.getByText('−5 分', { exact: true }).click();
+  await picker.getByRole('spinbutton', { name: '秒' }).press('ArrowUp');
+  await picker.getByText('完成').click();
+  await expect(field).toHaveValue(day + 'T11:55:01');
+  expect(writes).toHaveLength(0);
+  await page.getByRole('button', { name: '确认补录' }).click();
+  await expect.poll(() => writes.length).toBe(1);
+  expect(writes[0].end_at).toBe(iso(-5).replace('00Z', '01Z'));
+  expect(errors).toEqual([]);
+  await context.close();
+ });
+}
