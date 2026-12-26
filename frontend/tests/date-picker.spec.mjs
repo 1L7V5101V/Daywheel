@@ -103,6 +103,35 @@ for (const width of [1440, 390]) {
    await expect(page).toHaveURL(/date=2024-02-29/);
   });
 
+  test('direct time adjustments and calendar changes share a cancellable draft', async ({ page }) => {
+   await page.goto('http://127.0.0.1:5174/calendar?view=day&date=2026-12-01');
+   await page.getByRole('button', { name: '+ 新建日程', exact: true }).click();
+   const editor = page.getByRole('dialog', { name: '新建日程', exact: true });
+   const start = editor.getByLabel('开始', { exact: true });
+   await start.fill('2026-12-01T08:55');
+   const calendar = editor.getByRole('button', { name: '打开日期选择器' }).first();
+   await calendar.click();
+   await page.getByRole('dialog', { name: '选择日期', exact: true }).getByText('完成').click();
+   await expect(calendar).toBeFocused();
+   const trigger = editor.getByRole('button', { name: '修改时间 08:55' }).first();
+   await trigger.click();
+   const picker = page.getByRole('dialog', { name: '选择日期', exact: true });
+   await picker.getByText('+15 分', { exact: true }).click();
+   await expect(picker.getByRole('spinbutton', { name: '时' })).toHaveAttribute('aria-valuenow', '9');
+   await picker.getByText('返回月历').click();
+   await expect(picker.getByLabel('时间', { exact: true })).toHaveValue('09:10');
+   await picker.getByRole('button', { name: '2026-11-30' }).click();
+   await picker.getByLabel('打开时间滚轮').click();
+   await expect(picker.getByText('2026-11-30')).toBeVisible();
+   await picker.getByText('取消').click();
+   await expect(start).toHaveValue('2026-12-01T08:55');
+   await trigger.click();
+   await picker.getByText('+5 分', { exact: true }).click();
+   await picker.getByText('完成').click();
+   await expect(start).toHaveValue('2026-12-01T09:00');
+   expect(writes).toHaveLength(0);
+  });
+
   test('datetime drum and all-day switch work inside the editor', async ({ page }) => {
    await page.goto('http://127.0.0.1:5174/calendar?view=day&date=2026-12-01');
    const tabs = page.getByLabel('日历视图', { exact: true });

@@ -37,7 +37,7 @@ function Column({ index, order, value, min, max, cyclic, onChange }: ColumnProps
    const i = base + k, theta = (i - x) * angle;
    const visible = Math.abs(theta) < Math.PI / 2 && (cyclic || (i >= min && i <= max));
    const item = node.current!.children[mod(i, slots.length)] as HTMLElement;
-   item.hidden = !visible;
+   if (item.hidden === visible) item.hidden = !visible;
    if (!visible) continue;
    const text = label(normalize(i));
    if (item.textContent !== text) item.textContent = text;
@@ -59,7 +59,6 @@ function Column({ index, order, value, min, max, cyclic, onChange }: ColumnProps
    last = now;
    if (wait > 0) {
     wait -= dt;
-    draw();
     s.raf = requestAnimationFrame(frame);
     return;
    }

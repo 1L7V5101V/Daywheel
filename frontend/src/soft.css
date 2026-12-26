@@ -333,41 +333,6 @@ dialog .actions>button{border-radius:14px}
 }
 
 /* Native ISO fields and custom calendar popovers share one accessible input. */
-.date-field{display:inline-flex;position:relative;width:100%;min-width:0;vertical-align:middle}
-.date-field>input{width:100%;min-width:0;padding-right:42px;font-size:14px}
-.date-field>input::-webkit-calendar-picker-indicator{display:none}
-.date-field>input::-webkit-datetime-edit{opacity:0}
-.date-field>input:focus::-webkit-datetime-edit{opacity:1}
-.date-field-value{position:absolute;inset:0 38px 0 16px;display:flex;align-items:center;pointer-events:none;white-space:nowrap;overflow:hidden;font-size:14px;font-weight:500;color:var(--text)}
-.date-field-value.is-empty{color:var(--muted);font-weight:400}
-.date-field:has(>input:focus)>.date-field-value{visibility:hidden}
-.date-field:has(>input:disabled){opacity:.55}
-.date-field-trigger{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;border-radius:12px;min-height:34px;width:32px;padding:6px;background:transparent;color:var(--muted)}
-.date-field-trigger:hover:not(:disabled){background:var(--hover);color:var(--text)}
-.date-popover{position:fixed;inset:auto;margin:0;width:300px;max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);overflow-y:auto;border:0;border-radius:24px;padding:16px;background:var(--surface);color:var(--text);box-shadow:0 12px 48px rgb(32 33 36 / .18);font-family:inherit;z-index:50}
-.date-popover::backdrop{background:transparent}
-.date-picker-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
-.date-picker-heading>div{display:flex;gap:2px}
-.date-picker-heading button{min-height:34px;border:0;border-radius:50%;padding:8px;background:transparent;color:var(--text)}
-.date-picker-heading .date-picker-title{border-radius:12px;font-size:14px;font-weight:600;padding:8px 6px;text-align:left}
-.date-picker-heading button:hover{background:var(--hover)}
-.date-picker-weekdays,.date-picker-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
-.date-picker-weekdays span{font-size:11px;color:var(--muted);text-align:center;padding:7px 0}
-.date-picker-days button{width:34px;height:34px;min-height:34px;justify-self:center;padding:0;border:0;border-radius:50%;background:transparent;font-size:12px;font-weight:400}
-.date-picker-days button:hover:not(:disabled){background:var(--hover)}
-.date-picker-days .is-outside{color:var(--muted)}
-.date-picker-days [aria-current=date]{color:var(--calendar-today);font-weight:600}
-.date-picker-days [aria-pressed=true],.date-picker-days [aria-pressed=true]:hover:not(:disabled){background:var(--calendar-today);color:#fff;font-weight:600}
-html.dark .date-picker-days [aria-pressed=true]{color:#102344}
-.date-picker-days button:disabled{opacity:.3}
-.date-picker-months{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
-.date-picker-months button{min-height:40px;border-radius:14px;background:transparent;font-size:13px}
-.date-picker-months [aria-pressed=true]{background:var(--accent-soft);color:var(--accent)}
-.date-picker-footer{display:flex;align-items:center;justify-content:flex-end;gap:4px;margin-top:12px}
-.date-picker-footer button{min-height:34px;border-radius:12px;padding:7px 10px;background:transparent;color:var(--calendar-today);font-size:12px}
-.date-picker-footer button:first-child{margin-right:auto}
-.date-picker-time{display:flex;flex-direction:row;align-items:center;gap:12px;font-size:12px;margin:12px 0 0}
-.date-picker-time input{flex:1;min-width:0;min-height:38px;padding:8px 12px;font-size:13px;border-radius:12px}
 .journal-date-toolbar{justify-content:flex-start;align-items:center;gap:16px}
 .journal-date-toolbar>label{margin:0;width:180px;max-width:100%}
 .journal-date-toolbar .date-navigation{gap:4px}
