@@ -17,7 +17,12 @@ export default function MotionNav({ as: Element = 'nav', selected, memoryKey, se
  const root = useRef<HTMLElement>(null), indicator = useRef<HTMLSpanElement>(null);
  const animation = useRef<Animation | null>(null);
  const previous = useRef<{ selected: string; rect: Rect } | undefined>(memoryKey ? positions.get(memoryKey) : undefined);
- useLayoutEffect(() => () => { animation.current?.cancel(); }, []);
+ useLayoutEffect(() => {
+  const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const stop = () => animation.current?.cancel();
+  preference.addEventListener('change', stop);
+  return () => { preference.removeEventListener('change', stop); stop(); };
+ }, []);
  useLayoutEffect(() => {
   const nav = root.current!, plate = indicator.current!;
   const measure = (animate: boolean) => {

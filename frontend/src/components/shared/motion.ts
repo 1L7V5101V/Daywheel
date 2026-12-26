@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { mix, sampleSpringProgress, soft } from './d3motion';
 
-export const motionAllowed = () => true;
+const reducedMotion = typeof window !== 'undefined' ? window.matchMedia('(prefers-reduced-motion: reduce)') : undefined;
+export const motionAllowed = () => !reducedMotion?.matches;
 
 /** Replace an in-flight transition so rapid navigation always follows the latest action. */
 export function useContentMotion(ref: RefObject<HTMLElement | null>, key: string, order = 0) {
@@ -21,7 +22,9 @@ export function useContentMotion(ref: RefObject<HTMLElement | null>, key: string
    return { opacity: Number(opacity.toFixed(3)), transform: `translate3d(${x.toFixed(2)}px, 0, 0)` };
   });
   const animation = ref.current.animate(keyframes, { duration, easing: 'linear' });
-  return () => { animation.cancel(); };
+  const cancel = () => animation.cancel();
+  reducedMotion?.addEventListener('change', cancel);
+  return () => { cancel(); reducedMotion?.removeEventListener('change', cancel); };
  }, [ref, key, order]);
 }
 
@@ -44,6 +47,9 @@ export function useDialogClose(ref: RefObject<HTMLDialogElement | null>, onClose
    { opacity: 1, transform: 'translateY(0) scale(1)' },
    { opacity: 0, transform: 'translateY(8px) scale(0.98)' },
   ], { duration: 140, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' });
-  void animation.current.finished.then(() => { dialog.close(); onClose(); }, () => {});
+  const finish = () => animation.current?.finish();
+  reducedMotion?.addEventListener('change', finish);
+  void animation.current.finished.then(() => { dialog.close(); onClose(); }, () => {})
+   .finally(() => reducedMotion?.removeEventListener('change', finish));
  };
 }

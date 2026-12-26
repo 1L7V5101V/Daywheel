@@ -42,7 +42,7 @@ button{transition:background-color var(--motion-feedback),color var(--motion-fee
 .todo-menu{animation:menu-enter var(--motion-feedback) var(--motion-ease);transform-origin:top right}
 .todo-undo,.reminder-notice{animation:notice-enter var(--motion-enter) var(--motion-ease)}
 .action-toast:not(.action-toast-delayed){animation:toast-enter var(--motion-enter) var(--motion-ease)}
-.action-toast-delayed{position:relative;overflow:hidden;animation:toast-enter var(--motion-feedback) var(--motion-ease) 250ms both}
+.action-toast-delayed{overflow:hidden;animation:toast-enter var(--motion-feedback) var(--motion-ease) 250ms both}
 .action-toast-delayed::before{content:"";display:inline-block;width:12px;height:12px;margin-right:8px;vertical-align:-2px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:processing-turn 700ms linear infinite}
 .action-toast-delayed::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(110deg,transparent 25%,rgba(255,255,255,.16) 48%,rgba(255,255,255,.04) 56%,transparent 75%);transform:translateX(-120%);animation:shimmer-sweep 1.8s var(--motion-soft) infinite}
 dialog[open]{animation:dialog-enter var(--motion-enter) var(--motion-ease)}
@@ -56,7 +56,7 @@ dialog[data-exiting]::backdrop{animation:scrim-exit var(--motion-exit) ease-in f
  :is(.date-popover,.select-popover,.action-menu):popover-open{opacity:0}
  :is(.date-popover,.select-popover,.action-menu):popover-open>:is(.date-popover-scroll,.select-options,[role=menu]){transform:translateY(-6px) scale(.98)}
 }
-@media(hover:hover) and (pointer:fine){
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
  button:is(.primary,.date-step,.calendar-step,.quick-activity,.action-menu-trigger):hover:not(:disabled){translate:0 -2px;transition:translate var(--motion-feedback) var(--motion-ease),scale var(--motion-feedback) var(--motion-spring)}
  button:is(.primary,.date-step,.calendar-step,.quick-activity,.action-menu-trigger):active:not(:disabled){translate:0 0}
 }
@@ -64,6 +64,12 @@ dialog[data-exiting]::backdrop{animation:scrim-exit var(--motion-exit) ease-in f
  :root{--motion-enter:210ms;--motion-feedback:150ms}
  .journal-views a,.calendar-view-tabs button,.color-swatch{min-height:44px}
  .date-navigation .date-step,.compact-date-navigation .date-step,.calendar-navigation .calendar-step{min-width:44px;min-height:44px}
+}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after,dialog::backdrop{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+ :is(button,a,input):active{scale:none!important}
+ /* The normal entrance animation supplies the final opacity. */
+ .action-toast-delayed{opacity:1}
 }
 @keyframes nav-icon-settle{0%{transform:translateY(2px) scale(.86)}65%{transform:translateY(-2px) scale(1.08)}100%{transform:none}}
 @keyframes check-confirm{0%{transform:scale(.55)}70%{transform:scale(1.15)}100%{transform:scale(1)}}
