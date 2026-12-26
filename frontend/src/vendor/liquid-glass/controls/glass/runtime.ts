@@ -8,7 +8,7 @@
 // Plain WebGL2, no dependencies. It was written on three.js (WebGPURenderer on its WebGL
 // backend, the shader as a TSL node graph), and this draws the same pixels: FRAGMENT is the GLSL
 // three made of that graph, statement for statement, with its variables given names.
-import { HANDED_ON, LIGHT, stepSpring, type Spring } from '../../engine'
+import { HANDED_ON, LIGHT, linkGlassProgram, stepSpring, type Spring } from '../../engine'
 import type { LensState } from './physics'
 import { glassTokens, hexToRgb, type GlassThemeName, type GlassTokens } from './tokens'
 
@@ -393,7 +393,7 @@ async function createRuntime() {
   let alive = false
 
   /** The program, the quad and the state every draw shares. Again after a lost context comes back. */
-  function setUp() {
+  async function setUp() {
     const compile = (type: number, src: string) => {
       const sh = gl.createShader(type)!
       gl.shaderSource(sh, src)
@@ -407,9 +407,8 @@ async function createRuntime() {
     gl.attachShader(program, fs)
     gl.bindAttribLocation(program, 0, 'aPos')
     gl.bindAttribLocation(program, 1, 'aUv')
-    gl.linkProgram(program)
     // A shader's own status is asked for only when linking fails (as in engine.ts).
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    if (!await linkGlassProgram(gl, program)) {
       if (gl.isContextLost()) return false
       for (const sh of [vs, fs]) if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) console.warn('[liquid-glass] control shader failed to compile', gl.getShaderInfoLog(sh))
       throw new Error('The glass shader did not link')
@@ -439,7 +438,7 @@ async function createRuntime() {
     gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE)
     return true
   }
-  alive = setUp()
+  alive = await setUp()
 
   /** Uploads a layer into its texture (made on first use), the backdrop with its mipmaps for the blur. */
   function upload(tex: WebGLTexture | null, unit: number, layer: HTMLCanvasElement, mipmapped: boolean) {
@@ -458,7 +457,7 @@ async function createRuntime() {
   }
 
   const views = new Set<View>()
-  const reducedMotion = { matches: false, addEventListener() {}, removeEventListener() {} } as unknown as MediaQueryList
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 
   // The loop runs only while a control moves, a view is dirty or the cursor light changes;
   // at rest it stops completely, and whatever can change a control wakes it.
@@ -473,14 +472,14 @@ async function createRuntime() {
     e.preventDefault()
     alive = false
   })
-  glCanvas.addEventListener('webglcontextrestored', () => {
+  glCanvas.addEventListener('webglcontextrestored', async () => {
     for (const v of views) {
       v.bgTex = v.fgTex = null
       v.dirty = true
     }
     glW = glCanvas.width
     glH = glCanvas.height
-    alive = setUp()
+    alive = await setUp().catch(() => false)
     wake()
   })
 
@@ -507,6 +506,7 @@ async function createRuntime() {
   })
   // class="dark" is only watched on <html> (a subtree class watch would fire on every re-render).
   new MutationObserver(themeChanged).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+  reducedMotion.addEventListener('change', themeChanged)
 
   function resizeLayers(v: View, spec: GlassViewSpec) {
     const dpr = Math.min(window.devicePixelRatio || 1, 2)

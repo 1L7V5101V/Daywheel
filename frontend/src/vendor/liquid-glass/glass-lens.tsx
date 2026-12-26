@@ -33,8 +33,8 @@
 import { useEffect, useRef } from 'react'
 
 import { drawAround } from './dom-snapshot'
-import { GlassStyles } from './glass-layer'
-import { SPRINGS, clamp, getGlassEngine, lerp, stepSpring, surfaceColorOf, type GlassView, type Rgb, type Spring } from './engine'
+import { GlassStyles, useGlassEngine } from './glass-layer'
+import { SPRINGS, clamp, lerp, stepSpring, surfaceColorOf, type GlassView, type Rgb, type Spring } from './engine'
 
 /** One option is designed 80 units tall; the optics are scaled to the slider's 120-unit lens. */
 const OPTION_UNITS = 80
@@ -179,15 +179,15 @@ export function GlassLens({
   highlightSelector = '[data-glass-highlight]',
 }: GlassLensProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const engine = useGlassEngine(disabled)
   const syncRef = useRef<((slide: boolean) => void) | null>(null)
 
   useEffect(() => {
     const canvas = canvasRef.current
     const root = canvas?.parentElement
     const ctx = canvas?.getContext('2d')
-    const engine = disabled ? null : getGlassEngine()
     if (!canvas || !root || !ctx || !engine) return
-    const reduced = { matches: false, addEventListener() {}, removeEventListener() {} } as unknown as MediaQueryList
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
 
     let target: Box | null = null
     let active = false
@@ -659,7 +659,7 @@ export function GlassLens({
       delete root.dataset.glassMoving
       delete root.dataset.glassTraveling
     }
-  }, [disabled, orientation, itemSelector, selectedSelector, highlightSelector])
+  }, [engine, orientation, itemSelector, selectedSelector, highlightSelector])
 
   useEffect(() => {
     syncRef.current?.(true)

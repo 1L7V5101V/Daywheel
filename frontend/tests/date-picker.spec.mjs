@@ -46,6 +46,49 @@ for (const width of [1440, 390]) {
    await expect(page.getByRole('dialog', { name: '新建日程', exact: true })).toBeVisible();
   });
 
+  test('calendar controls are interactive while the glass shaders are still compiling', async ({ page }) => {
+   await page.addInitScript(() => {
+    const proto = WebGL2RenderingContext.prototype;
+    const extension = proto.getExtension, parameter = proto.getProgramParameter;
+    const pending = new WeakSet();
+    window.shaderGate = { polls: 0, earlyReads: 0, released: false };
+    proto.getExtension = function (name) {
+     const result = extension.call(this, name);
+     if (name !== 'KHR_parallel_shader_compile') return result;
+     pending.add(this);
+     return result ?? { COMPLETION_STATUS_KHR: 0x91b1 };
+    };
+    proto.getProgramParameter = function (program, property) {
+     if (pending.has(this)) {
+      if (property === 0x91b1) {
+       window.shaderGate.polls++;
+       if (!window.shaderGate.released) return false;
+       if (!extension.call(this, 'KHR_parallel_shader_compile')) return true;
+      }
+      if (property === this.LINK_STATUS && !window.shaderGate.released) window.shaderGate.earlyReads++;
+     }
+     return parameter.call(this, program, property);
+    };
+   });
+   await page.goto('http://127.0.0.1:5174/calendar?view=day&date=2026-12-01');
+   test.skip(!await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2')), 'WebGL2 unavailable');
+   await expect.poll(() => page.evaluate(() => window.shaderGate.polls)).toBeGreaterThan(0);
+   const create = page.getByRole('button', { name: '+ 新建日程', exact: true });
+   await expect(create).not.toHaveAttribute('data-glass-ready');
+   await create.click();
+   const editor = page.getByRole('dialog', { name: '新建日程', exact: true });
+   const toggle = editor.getByRole('switch', { name: '全天' });
+   await toggle.click();
+   await expect(toggle).toBeChecked();
+   expect(await page.evaluate(() => window.shaderGate.earlyReads)).toBe(0);
+   await page.evaluate(() => { window.shaderGate.released = true; });
+   await expect(toggle).toHaveAttribute('data-glass-canvas', '', { timeout: 15000 });
+   await expect(toggle).toBeChecked();
+   await page.keyboard.press('Escape');
+   await expect(create).toHaveAttribute('data-glass-ready', '', { timeout: 15000 });
+   expect(writes).toEqual([]);
+  });
+
   test('calendar selection, max date, keyboard navigation and ISO typing remain synchronized', async ({ page }) => {
    await page.goto('http://127.0.0.1:5174/journal');
    const field = page.getByLabel('跳转日期', { exact: true });

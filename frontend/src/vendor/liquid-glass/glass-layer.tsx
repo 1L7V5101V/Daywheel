@@ -54,6 +54,7 @@ import {
   clamp,
   cohesionSoftness,
   getGlassEngine,
+  subscribeGlassEngine,
   lerp,
   mixRgb,
   rgbCss,
@@ -184,6 +185,8 @@ export type GlassLayerProps = {
   disabled?: boolean
   /** Swell on hover and grow when pressed (default). `false` keeps the glass still under the pointer. */
   swell?: boolean
+  /** Set below 1 for compact controls that press in instead of expanding into neighbours. */
+  pressScale?: number
   /**
    * Change it (a counter) and the glass answers once: it swells as if hovered and pressed for a
    * moment. Meanwhile the host has `--glass-bend`, for content that
@@ -353,6 +356,12 @@ export function useGlassTempo(own?: GlassTempo): GlassTempo {
   return useSyncExternalStore(onGlassTempo, () => tempoOf(own), () => own ?? 'default')
 }
 
+const noSubscription = () => () => {}
+const noEngine = () => null
+export function useGlassEngine(disabled: boolean) {
+  return useSyncExternalStore(disabled ? noSubscription : subscribeGlassEngine, disabled ? noEngine : getGlassEngine, noEngine)
+}
+
 export function GlassSwap({ children }: { children?: ReactNode }) {
   const [shown, setShown] = useState({ look: children, turn: 0 })
   // Several things side by side (an icon and a word) each change by themselves, and stay the host's own children: its gap still lies between them.
@@ -517,6 +526,7 @@ export function GlassLayer({
   trigger,
   disabled = false,
   swell = true,
+  pressScale = PRESS_SCALE,
   pulse,
   pulseHold,
   pull = true,
@@ -524,6 +534,7 @@ export function GlassLayer({
   optics,
 }: GlassLayerProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const engine = useGlassEngine(disabled)
   // The droplet mode changes without rebuilding the glass, so the change itself animates.
   const dropletRef = useRef(droplet)
   dropletRef.current = droplet
@@ -559,7 +570,6 @@ export function GlassLayer({
     const canvas = canvasRef.current
     const host = canvas?.parentElement
     const ctx = canvas?.getContext('2d')
-    const engine = disabled ? null : getGlassEngine()
     if (!canvas || !host || !ctx || !engine) return
 
     const clear = material === 'clear'
@@ -723,7 +733,7 @@ export function GlassLayer({
         // A pulse swells the glass as a press does, on top of the hover.
         // (A pointer that holds the glass to pull it keeps it pressed outside it too.)
         const down = pressed || (swell && view.held === true) || greeting
-        const target = down ? Math.min(PRESS_SCALE, maxScale()) : hov ? Math.min(HOVER_SCALE, maxScale()) : 1
+        const target = down ? Math.min(pressScale, maxScale()) : hov ? Math.min(HOVER_SCALE, maxScale()) : 1
         const a = stepSpring(press, down ? 1 : 0, SPRINGS.press, dt)
         const b = stepSpring(growX, hov, SPRINGS.hoverX, dt)
         const c = stepSpring(growY, hov, SPRINGS.hoverY, dt)
@@ -848,7 +858,7 @@ export function GlassLayer({
         // The host itself is scaled; the glass inside the canvas is divided by that scale.
         const p = clamp(press.x, -0.12, 1.15)
         const s = Math.max(0.5, scale.x)
-        const k = lerp(1, Math.min(PRESS_SCALE, maxScale()), p) / s
+        const k = lerp(1, Math.min(pressScale, maxScale()), p) / s
         const grow = (h * HOVER_GROW) / s
         const row = buds.length > 0
         const t = hasDroplet ? clamp(drop.x, 0, row ? 1.2 : 1.06) : 0
@@ -1320,7 +1330,7 @@ export function GlassLayer({
       nodRef.current = null
       unlit()
     }
-  }, [material, backdrop, live, roomX, roomY, fixedWidth, except, trigger, disabled, swell, pull])
+  }, [material, backdrop, live, roomX, roomY, fixedWidth, except, trigger, engine, swell, pressScale, pull])
 
   return (
     <>

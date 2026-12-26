@@ -1691,7 +1691,24 @@ void main() {
 }
 `
 
-function createEngine(): GlassEngine | null {
+/** LINK_STATUS can block the UI for seconds on a cold driver. Yield until linking completes. */
+export async function linkGlassProgram(gl: WebGL2RenderingContext, program: WebGLProgram) {
+  const parallel = gl.getExtension('KHR_parallel_shader_compile')
+  gl.linkProgram(program)
+  if (parallel) {
+    while (!gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR)) {
+      if (gl.isContextLost()) return false
+      await new Promise(requestAnimationFrame)
+    }
+  } else {
+    await new Promise(requestAnimationFrame)
+  }
+  return gl.getProgramParameter(program, gl.LINK_STATUS) as boolean
+}
+
+async function createEngine(): Promise<GlassEngine | null> {
+  // Let the CSS controls paint before asking the driver for a context.
+  await new Promise<void>(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)))
   const glCanvas = document.createElement('canvas')
   const gl = glCanvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false })
   if (!gl) return null
@@ -1708,10 +1725,9 @@ function createEngine(): GlassEngine | null {
   if (!vs || !fs || !program) return null
   gl.attachShader(program, vs)
   gl.attachShader(program, fs)
-  gl.linkProgram(program)
   // A shader's own status is asked for only when linking fails: every such question waits for
   // the GPU, and a program that linked has answered it.
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+  if (!await linkGlassProgram(gl, program)) {
     for (const s of [vs, fs]) if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.warn('[liquid-glass] shader failed to compile', gl.getShaderInfoLog(s))
     return null
   }
@@ -2098,7 +2114,7 @@ function createEngine(): GlassEngine | null {
   const shown = new WeakMap<GlassView, { sent: number[]; box: string }>()
 
   const views = new Set<GlassView>()
-  const reduced = { matches: false, addEventListener() {}, removeEventListener() {} } as unknown as MediaQueryList
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
   let dead = false
 
   // Colour resolving: paint any CSS colour into a 1×1 canvas and read it back.
@@ -2645,8 +2661,11 @@ function createEngine(): GlassEngine | null {
     let on = shown.get(v)
     if (!on) shown.set(v, (on = { sent: [], box: '' }))
     if (!m || m.width < 2 || m.height < 2) {
-      v.ctx.clearRect(0, 0, v.canvas.width, v.canvas.height)
-      on.sent.length = 0
+      // An idle navigation lens has no pixels left to clear on subsequent pointer moves.
+      if (on.sent.length) {
+        v.ctx.clearRect(0, 0, v.canvas.width, v.canvas.height)
+        on.sent.length = 0
+      }
       return
     }
     // The canvas's box is written only when it changes.
@@ -3112,7 +3131,7 @@ function createEngine(): GlassEngine | null {
     const still = reduced.matches
     const target = pointer.active && !still ? 1 : 0
     const before = pointer.mix
-    pointer.mix += (target - pointer.mix) * Math.min(1, dt * 6)
+    pointer.mix = still ? target : pointer.mix + (target - pointer.mix) * Math.min(1, dt * 6)
     if (Math.abs(pointer.mix - target) < 0.002) pointer.mix = target
     const relight = pointer.moved || pointer.mix !== before
     pointer.moved = false
@@ -3497,6 +3516,7 @@ function createEngine(): GlassEngine | null {
   })
   new MutationObserver(invalidateAll).observe(document.body, { attributes: true, attributeFilter: ['data-theme'], subtree: true })
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', invalidateAll)
+  reduced.addEventListener('change', invalidateAll)
   // A radial bend scales with the viewport.
   window.addEventListener('resize', invalidateAll, { passive: true })
   glCanvas.addEventListener('webglcontextlost', () => {
@@ -3515,6 +3535,8 @@ function createEngine(): GlassEngine | null {
     pulls.clear()
     startCoast()
     engine = undefined
+    initializing = undefined
+    engineListeners.forEach(notify => notify())
   })
 
   return {
@@ -3576,10 +3598,20 @@ function createEngine(): GlassEngine | null {
 }
 
 let engine: GlassEngine | null | undefined
+let initializing: Promise<void> | undefined
+const engineListeners = new Set<() => void>()
 
-/** The shared engine (created on first use, client only). `null` = no WebGL2: use the CSS look. */
+/** All mounted layers share one compilation. Unmounted controls need no follow-up work. */
+export function subscribeGlassEngine(notify: () => void) {
+  engineListeners.add(notify)
+  initializing ??= createEngine().catch(() => null).then(ready => {
+    engine = ready
+    engineListeners.forEach(listener => listener())
+  })
+  return () => { engineListeners.delete(notify) }
+}
+
+/** Keep the CSS look while compiling or when WebGL2 is unavailable. */
 export function getGlassEngine(): GlassEngine | null {
-  if (typeof window === 'undefined') return null
-  if (engine === undefined) engine = createEngine()
-  return engine
+  return engine ?? null
 }
