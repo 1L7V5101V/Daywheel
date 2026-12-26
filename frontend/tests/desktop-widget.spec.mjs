@@ -166,6 +166,62 @@ for (const desktop of [false, true]) {
  });
 }
 
+test('web todo toggles resolve independently when the first request fails last', async ({ browser }) => {
+ const { context, page, state, errors } = await fixture(browser);
+ let release;
+ try {
+  state.authenticated = true;
+  state.actionGate = { path: '/todos/1/complete', promise: new Promise(resolve => { release = resolve; }) };
+  await page.goto(origin + '/todo');
+  const first = page.locator('#todo-1'), second = page.locator('#todo-2');
+  await first.click();
+  await expect(first).toHaveAttribute('aria-pressed', 'true');
+  await expect(first).toBeDisabled();
+  await expect(second).toBeEnabled();
+  await second.press('Shift+F10');
+  await expect(page.getByRole('group', { name: '待办操作' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(second).toBeFocused();
+  await second.click();
+  await expect(second).toHaveAttribute('aria-pressed', 'true');
+  await expect(second).toBeEnabled();
+  await expect(first).toBeDisabled();
+  release(false);
+  await expect(first).toHaveAttribute('aria-pressed', 'false');
+  await expect(first).toBeEnabled();
+  await expect(second).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.todo-feedback')).toContainText('未保存');
+  await expect(page.locator('.todo-list')).toHaveAttribute('aria-busy','false');
+  expect(errors).toEqual([]);
+ } finally { release?.(false); await context.close(); }
+});
+
+test('web todo undo remains available until its own deadline', async ({ browser }) => {
+ const { context, page, state, todos, errors } = await fixture(browser);
+ try {
+  state.authenticated = true;
+  await page.route('**/api/v1/todos/1', route => route.fulfill({ status: 204 }));
+  await page.route('**/api/v1/todos/1/restore', route => route.fulfill({ json: todos[0] }));
+  await page.goto(origin + '/todo');
+  const row = page.locator('#todo-1'), undo = page.getByRole('button', { name: /撤销 待办 1/ });
+  const remove = async () => {
+   await row.press('Shift+F10');
+   await page.getByRole('button', { name: '删除', exact: true }).click();
+   await expect(row).toHaveCount(0);
+   await expect(undo).toBeEnabled();
+  };
+  await remove();
+  await page.clock.setFixedTime(new Date(now + 6500));
+  await expect(page.locator('.todo-undo')).toContainText('2s');
+  await undo.click();
+  await expect(row).toBeEnabled();
+  await remove();
+  await page.clock.setFixedTime(new Date(now + 14500));
+  await expect(undo).toHaveCount(0);
+  expect(errors).toEqual([]);
+ } finally { await context.close(); }
+});
+
 test('manual wheel edits preview while saving and reopen the draft after rejection', async ({ browser }) => {
  const { context, page, login, state } = await fixture(browser);
  let release;

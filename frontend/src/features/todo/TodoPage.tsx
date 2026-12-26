@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { TodoResponse } from '../../api/todos';
 import { todosApi } from '../../api/todos';
 import { activeUndo, formatTodoDate, hasDuplicate, latestUndo, matchesTodo, normalizeTitle, previewNewTodo, pushUndo, sortTodos, todoFailure, type UndoEntry } from '../../lib/todo';
@@ -14,22 +14,24 @@ export default function TodoPage() {
  const [error, setError] = useState<Error | null>(null);
  const [more, setMore] = useState(false);
  const [pageFailed, setPageFailed] = useState(false);
- const [busy, setBusy] = useState(false);
+ const [exclusive, setExclusive] = useState(false);
  const lock = useRef(false);
+ const pending = useRef(new Set<string>());
+ const [toggling, setToggling] = useState<ReadonlySet<string>>(new Set());
+ const busy = exclusive || toggling.size > 0;
  const offset = useRef(0);
  const [menu, setMenu] = useState<string | null>(null);
  const menuRef = useRef<HTMLDivElement>(null);
  const [editing, setEditing] = useState<string | null>(null);
  const [draft, setDraft] = useState('');
  const [stack, setStack] = useState<UndoEntry[]>([]);
- const [now, setNow] = useState(Date.now());
  const [notice, setNotice] = useState('');
  const sentinel = useRef<HTMLDivElement>(null);
  const mounted = useRef(true);
  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
  const load = useCallback(async (initial = false) => {
-  if (lock.current) return;
-  lock.current = true; setBusy(true);
+  if (lock.current || pending.current.size) return;
+  lock.current = true; setExclusive(true);
   try {
    const result = await todosApi.list('', 50, initial ? 0 : offset.current);
    if (!mounted.current) return;
@@ -37,14 +39,15 @@ export default function TodoPage() {
    setTodos(previous => initial ? [...result.incomplete, ...result.completed] : [...new Map([...previous, ...result.completed].map(todo => [todo.id, todo])).values()]);
    setMore(result.has_more_completed); setReady(true); setError(null); setPageFailed(false);
   } catch (failure) { if (mounted.current) { setError(failure instanceof Error ? failure : new Error('加载失败')); setPageFailed(true); } }
-  finally { lock.current = false; if (mounted.current) setBusy(false); }
+  finally { lock.current = false; if (mounted.current) setExclusive(false); }
  }, []);
  useEffect(() => { void load(true); }, [load]);
  useEffect(() => { if (!notice) return; const timer = setTimeout(() => setNotice(''), 4000); return () => clearTimeout(timer); }, [notice]);
- useEffect(() => { if (!stack.length) return; const timer = setInterval(() => { const time = Date.now(); setNow(time); setStack(previous => activeUndo(previous, time)); }, 100); return () => clearInterval(timer); }, [stack.length]);
+ const expireUndo = useCallback(() => setStack(previous => activeUndo(previous, Date.now())), []);
  useEffect(() => {
   if (!menu) return;
-  menuRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
+  const panel = menuRef.current;
+  (panel?.querySelector<HTMLButtonElement>('button:not(:disabled)') ?? panel)?.focus();
   const close = (event: PointerEvent) => { if (!menuRef.current?.contains(event.target as Node)) setMenu(null); };
   document.addEventListener('pointerdown', close);
   return () => document.removeEventListener('pointerdown', close);
@@ -55,13 +58,41 @@ export default function TodoPage() {
   const observer = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) void load(); }, { rootMargin: '120px' });
   observer.observe(sentinel.current); return () => observer.disconnect();
  }, [ready, searching, more, busy, pageFailed, load]);
- const duplicate = hasDuplicate(todos, query);
- async function act(operation: 'create' | 'rename' | 'toggle' | 'delete' | 'restore', todo?: TodoResponse) {
-  if (lock.current) return;
+ const duplicate = searching && hasDuplicate(todos, query);
+ // Different rows can finish in either order. Only replace or roll back the affected row.
+ const toggle = useCallback(async (todo: TodoResponse) => {
+  const { id, completed_at } = todo;
+  if (lock.current || pending.current.has(id)) return;
+  pending.current.add(id);
+  setToggling(new Set(pending.current));
+  setMenu(null); setNotice('');
+  const replace = (next: TodoResponse) => setTodos(rows => rows.map(row => row.id === id ? next : row));
+  const at = new Date().toISOString();
+  replace({ ...todo, completed_at: completed_at ? null : at, incomplete_since: completed_at ? at : todo.incomplete_since });
+  try {
+   const saved = await (completed_at ? todosApi.uncomplete(id) : todosApi.complete(id));
+   if (!mounted.current) return;
+   replace(saved);
+   offset.current = Math.max(0, offset.current + Number(!!saved.completed_at) - Number(!!completed_at));
+  } catch (failure) {
+   if (!mounted.current) return;
+   const feedback = todoFailure(failure, 'toggle');
+   setNotice(feedback.message);
+   if (feedback.remove) {
+    setTodos(rows => rows.filter(row => row.id !== id));
+    if (completed_at) offset.current = Math.max(0, offset.current - 1);
+   } else replace(todo);
+  } finally {
+   pending.current.delete(id);
+   if (mounted.current) setToggling(new Set(pending.current));
+  }
+ }, []);
+ async function act(operation: 'create' | 'rename' | 'delete' | 'restore', todo?: TodoResponse) {
+  if (lock.current || pending.current.size) return;
   if (operation === 'create' && (!searching || duplicate)) return;
   if (operation === 'rename' && !draft.trim()) return;
   if (operation === 'restore' && !activeUndo(stack, Date.now()).some(entry => entry.todo.id === todo?.id)) return;
-  lock.current = true; setBusy(true); setMenu(null); setNotice('');
+  lock.current = true; setExclusive(true); setMenu(null); setNotice('');
   const at = new Date().toISOString();
   const title = query.trim();
   const original = todos;
@@ -77,10 +108,6 @@ export default function TodoPage() {
    else if (operation === 'rename') {
     setTodos(todos.map(item => item.id === todo.id ? { ...item, title: draft.trim(), normalized_title: normalizeTitle(draft) } : item));
     setEditing(null);
-   } else {
-    setTodos(todos.map(item => item.id === todo.id ? {
-     ...item, completed_at: todo.completed_at ? null : at, incomplete_since: todo.completed_at ? at : todo.incomplete_since,
-    } : item));
    }
   }
   try {
@@ -90,11 +117,10 @@ export default function TodoPage() {
     if (operation === 'delete') await todosApi.delete(todo.id);
     else if (operation === 'rename') result = await todosApi.rename(todo.id, draft.trim());
     else if (operation === 'restore') result = await todosApi.restore(todo.id);
-    else result = await (todo.completed_at ? todosApi.uncomplete(todo.id) : todosApi.complete(todo.id));
    }
    if (!mounted.current) return;
    if (operation === 'delete' && todo) {
-    const time = Date.now(); setNow(time); setStack(previous => pushUndo(previous, todo, time));
+    const time = Date.now(); setStack(previous => pushUndo(previous, todo, time));
     if (todo.completed_at) offset.current = Math.max(0, offset.current - 1);
    } else if (result) {
     const saved = result;
@@ -113,10 +139,11 @@ export default function TodoPage() {
     setTodos(original.filter(item => item.id !== todo.id)); setEditing(null);
     if (todo.completed_at) offset.current = Math.max(0, offset.current - 1);
    }
-  } finally { lock.current = false; if (mounted.current) setBusy(false); }
+  } finally { lock.current = false; if (mounted.current) setExclusive(false); }
  }
- const undo = latestUndo(stack, now);
- const visible = sortTodos(todos).filter(todo => !searching || matchesTodo(todo, query));
+ const undo = latestUndo(stack, Date.now());
+ const sorted = useMemo(() => sortTodos(todos), [todos]);
+ const visible = useMemo(() => searching ? sorted.filter(todo => matchesTodo(todo, query)) : sorted, [sorted, searching, query]);
  return <section className="module-page todo-page"><header className="todo-page-heading"><h1>待办</h1><p className="todo-pending-count" aria-live="polite">{ready ? <><NumberPop value={todos.filter(todo => !todo.completed_at).length} /> 项待完成</> : '正在读取…'}</p></header>
   <form className="todo-search" onSubmit={event => { event.preventDefault(); void act('create'); }}>
    <label className="sr-only" htmlFor="todo-search">搜索或新增待办</label>
@@ -132,8 +159,8 @@ export default function TodoPage() {
     {editing === todo.id ? <form className="todo-edit" onSubmit={event => { event.preventDefault(); void act('rename', todo); }} onKeyDown={event => { if (event.key === 'Escape' && !busy) setEditing(null); }}>
      <label className="sr-only" htmlFor={'edit-' + todo.id}>编辑待办标题</label><input id={'edit-' + todo.id} autoFocus maxLength={200} value={draft} onChange={event => setDraft(event.target.value)} disabled={busy} />
      <button type="submit" disabled={busy || !draft.trim()}>保存</button><button type="button" disabled={busy} onClick={() => setEditing(null)}>取消</button>
-    </form> : <TodoRow todo={todo} busy={busy} toggle={() => void act('toggle', todo)} openMenu={() => setMenu(todo.id)} />}
-    {menu === todo.id && <div ref={menuRef} className="todo-menu" role="group" aria-label="待办操作" onKeyDown={event => { if (event.key === 'Escape') { setMenu(null); document.getElementById('todo-' + todo.id)?.focus(); } }}>
+    </form> : <TodoRow todo={todo} busy={exclusive || toggling.has(todo.id)} toggle={toggle} showMenu={setMenu} />}
+    {menu === todo.id && <div ref={menuRef} tabIndex={-1} className="todo-menu" role="group" aria-label="待办操作" onKeyDown={event => { if (event.key === 'Escape') { setMenu(null); document.getElementById('todo-' + todo.id)?.focus(); } }}>
      <button type="button" disabled={busy} onClick={() => { setDraft(todo.title); setEditing(todo.id); setMenu(null); }}>编辑</button><button type="button" className="danger" disabled={busy} onClick={() => void act('delete', todo)}>删除</button>
     </div>}
    </li>)}
@@ -141,21 +168,39 @@ export default function TodoPage() {
   {ready && !visible.length && <div className="todo-empty muted"><ListTodo size={32} aria-hidden="true"/><p>{searching ? '没有匹配的待办' : '暂无待办'}</p></div>}
   {!searching && more && <div ref={sentinel} className="todo-more"><button disabled={busy} onClick={() => void load()}>{busy ? '正在加载…' : '加载更多'}</button></div>}
   <div className="todo-feedback" aria-live="polite" aria-atomic="true">{notice && <p className="feedback" role="status">{notice}</p>}</div>
-  {undo && <div className="todo-undo" role="status"><span>已删除 ·</span><button disabled={busy} onClick={() => void act('restore', undo.todo)}>撤销<span className="sr-only"> {undo.todo.title}</span></button><span className="muted font-mono-time" aria-hidden="true">{Math.ceil((undo.expiresAt - now) / 1000)}s</span></div>}
+  {undo && <div className="todo-undo" role="status"><span>已删除 ·</span><button disabled={busy} onClick={() => void act('restore', undo.todo)}>撤销<span className="sr-only"> {undo.todo.title}</span></button><UndoCountdown key={undo.expiresAt} expiresAt={undo.expiresAt} onExpire={expireUndo}/></div>}
  </section>;
 }
-function TodoRow({ todo, busy, toggle, openMenu }: { todo: TodoResponse; busy: boolean; toggle: () => void; openMenu: () => void }) {
+
+function UndoCountdown({ expiresAt, onExpire }: { expiresAt: number; onExpire: () => void }) {
+ const [seconds, setSeconds] = useState(() => Math.ceil((expiresAt - Date.now()) / 1000));
+ useEffect(() => {
+  let timer: ReturnType<typeof setTimeout>;
+  function tick() {
+   const remaining = expiresAt - Date.now();
+   if (remaining <= 0) { onExpire(); return; }
+   setSeconds(Math.ceil(remaining / 1000));
+   timer = setTimeout(tick, remaining % 1000 || 1000);
+  }
+  tick();
+  return () => clearTimeout(timer);
+ }, [expiresAt, onExpire]);
+ return <span className="muted font-mono-time" aria-hidden="true">{seconds}s</span>;
+}
+
+const TodoRow = memo(function TodoRow({ todo, busy, toggle, showMenu }: { todo: TodoResponse; busy: boolean; toggle: (todo: TodoResponse) => void; showMenu: (id: string) => void }) {
+ const openMenu = () => showMenu(todo.id);
  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
  const start = useRef({ x: 0, y: 0 });
  const suppressed = useRef(false);
  const cancel = () => { if (timer.current) clearTimeout(timer.current); timer.current = null; };
  useEffect(() => cancel, []);
  return <button id={'todo-' + todo.id} type="button" className={'todo-row' + (todo.completed_at ? ' is-completed' : '')} disabled={busy} aria-pressed={!!todo.completed_at} aria-label={`${todo.title}，${todo.completed_at ? '取消完成' : '标记完成'}`} aria-haspopup="true"
-  onClick={() => { if (!suppressed.current) toggle(); suppressed.current = false; }}
+  onClick={() => { if (!suppressed.current) toggle(todo); suppressed.current = false; }}
   onContextMenu={event => { event.preventDefault(); cancel(); suppressed.current = true; openMenu(); }}
   onKeyDown={event => { if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) { event.preventDefault(); cancel(); openMenu(); } else if (event.key === 'Enter' || event.key === ' ') suppressed.current = false; }}
   onPointerDown={event => { cancel(); suppressed.current = false; if (event.button !== 0) return; start.current = { x: event.clientX, y: event.clientY }; timer.current = setTimeout(() => { suppressed.current = true; openMenu(); }, 450); }}
   onPointerMove={event => { if (Math.hypot(event.clientX - start.current.x, event.clientY - start.current.y) > 10) { cancel(); suppressed.current = true; } }} onPointerUp={cancel} onPointerCancel={() => { cancel(); suppressed.current = true; }} onPointerLeave={cancel}>
   <span className="todo-check" aria-hidden="true">{todo.completed_at && <svg className="todo-check-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path pathLength={1} d="M4.5 12.75l6 6 9-13.5"/></svg>}</span><span className="todo-title" title={todo.title}><span className="todo-title-text">{todo.title}</span></span><time className="font-mono-time" dateTime={todo.created_at}>{formatTodoDate(todo.created_at)}</time>
  </button>;
-}
+});
