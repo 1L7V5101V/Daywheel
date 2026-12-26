@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motionAllowed } from './motion';
 
 /**
@@ -59,13 +59,17 @@ const FRAGMENT_SHADER = `
 export default function ExportGlowBand({ active }: { active: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stateRef = useRef({ active, gain: 0, lift: 0, sweeping: false });
+  const [started, setStarted] = useState(false);
+  const wake = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     const s = stateRef.current;
     if (active) {
+      if (motionAllowed()) setStarted(true);
       s.active = true;
       s.sweeping = false;
       s.lift = 0;
+      wake.current?.();
     } else if (s.active) {
       s.active = false;
       s.sweeping = true;
@@ -74,7 +78,7 @@ export default function ExportGlowBand({ active }: { active: boolean }) {
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !motionAllowed()) return;
+    if (!started || !canvas || !motionAllowed()) return;
 
     const gl = canvas.getContext('webgl', { alpha: true, antialias: false, depth: false, premultipliedAlpha: false });
     if (!gl) return;
@@ -94,11 +98,6 @@ export default function ExportGlowBand({ active }: { active: boolean }) {
       }
       gl.shaderSource(shader, src);
       gl.compileShader(shader);
-      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-        gl.deleteShader(shader);
-        ok = false;
-        break;
-      }
       gl.attachShader(program, shader);
       gl.deleteShader(shader);
     }
@@ -136,7 +135,10 @@ export default function ExportGlowBand({ active }: { active: boolean }) {
       last = nowMs;
       const s = stateRef.current;
 
-      if (s.active) {
+      if (!motionAllowed()) {
+        s.gain = 0;
+        s.sweeping = false;
+      } else if (s.active) {
         s.gain = Math.min(1, s.gain + dt * 4.2);
         s.lift = 0;
       } else if (s.sweeping) {
@@ -174,23 +176,28 @@ export default function ExportGlowBand({ active }: { active: boolean }) {
         gl.clear(gl.COLOR_BUFFER_BIT);
       }
 
-      if (s.active || s.sweeping) {
+      if (motionAllowed() && (s.active || s.sweeping)) {
         raf = requestAnimationFrame(tick);
       } else {
         raf = 0;
       }
     };
 
-    if (stateRef.current.active || stateRef.current.sweeping) {
+    // Build once on first use. The exit sweep continues on the same frame loop.
+    wake.current = () => {
+      if (raf) return;
+      last = performance.now();
       raf = requestAnimationFrame(tick);
-    }
+    };
+    wake.current();
 
     return () => {
+      wake.current = null;
       if (raf) cancelAnimationFrame(raf);
       gl.deleteBuffer(buffer);
       gl.deleteProgram(program);
     };
-  }, [active]);
+  }, [started]);
 
   return (
     <div className={`export-glow-band${active ? ' is-active' : ''}`} aria-hidden="true">

@@ -41,6 +41,39 @@ for (const width of [1440, 390]) {
    await (locator ?? page).screenshot({ path: `${process.env.DAYWHEEL_REVIEW_DIR}/${width}-${name}.png` });
   }
 
+  if (width === 1440) test('settings waits for the first export to start its animation and reuses it', async ({ page }) => {
+   await page.emulateMedia({ reducedMotion: 'no-preference' });
+   await page.addInitScript(() => {
+    window.exportContexts = 0;
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+     if (type === 'webgl' && this.classList.contains('export-glow-canvas')) window.exportContexts++;
+     return getContext.call(this, type, ...args);
+    };
+   });
+   await page.goto('http://127.0.0.1:5174/settings');
+   const button = page.getByRole('button', { name: '下载 JSON', exact: true });
+   await expect(button).toBeEnabled();
+   expect(await page.evaluate(() => window.exportContexts)).toBe(0);
+   for (let i = 0; i < 2; i++) {
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    await page.route('**/api/v1/data/export/json', async route => {
+     await gate;
+     await route.fulfill({ json: {} });
+    }, { times: 1 });
+    const download = page.waitForEvent('download');
+    await button.click();
+    try {
+     await expect(button).toBeDisabled();
+     await expect.poll(() => page.evaluate(() => window.exportContexts)).toBe(1);
+    } finally { release(); }
+    expect((await download).suggestedFilename()).toBe('daywheel-export.json');
+    await expect(button).toBeEnabled();
+   }
+   expect(await page.evaluate(() => window.exportContexts)).toBe(1);
+  });
+
   test('switch drags, time reels and checkboxes keep edits local until save', async ({ page }) => {
    await page.goto('http://127.0.0.1:5174/settings');
    const toggle = page.getByRole('switch', { name: '启用免打扰' });
