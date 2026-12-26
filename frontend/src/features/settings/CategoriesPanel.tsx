@@ -1,5 +1,4 @@
 import { Checkbox } from '../../components/shared/ChoiceControls';
-import Button from '../../components/shared/Button';
 import { useDialogClose } from '../../components/shared/motion';
 import ActionMenu from '../../components/shared/ActionMenu';
 import { Archive, ArchiveRestore, Pencil, Plus } from 'lucide-react';
@@ -56,7 +55,7 @@ function Editor({ edit, data, onClose: closeImmediately, onSaved }: {
     }
     finally {
         setBusy(false);
-    } })(); }}><fieldset disabled={busy}><label>名称<input autoFocus required maxLength={200} pattern=".*\S.*" value={name} onChange={e => setName(e.target.value)}/></label>{edit.kind === 'category' ? <><p className="color-picker-label">颜色</p><ColorPalette value={color} onChange={setColor}/></> : <label>所属大类<Select required value={category} onChange={e => setCategory(e.target.value)}><option value="" disabled>选择大类</option>{data.categories.filter(c => !c.archived_at || c.id === category).map(c => <option key={c.id} value={c.id} disabled={!!c.archived_at}>{c.name}{c.archived_at ? '（已归档）' : ''}</option>)}</Select></label>}<div className="actions"><Button className="primary" type="submit">{busy ? '正在保存…' : '保存'}</Button><button type="button" onClick={onClose}>取消</button></div></fieldset></form>{error && <p role="alert" className="feedback error">{error}</p>}</Dialog>;
+    } })(); }}><fieldset disabled={busy}><label>名称<input autoFocus required maxLength={200} pattern=".*\S.*" value={name} onChange={e => setName(e.target.value)}/></label>{edit.kind === 'category' ? <><p className="color-picker-label">颜色</p><ColorPalette value={color} onChange={setColor}/></> : <label>所属大类<Select required value={category} onChange={e => setCategory(e.target.value)}><option value="" disabled>选择大类</option>{data.categories.filter(c => !c.archived_at || c.id === category).map(c => <option key={c.id} value={c.id} disabled={!!c.archived_at}>{c.name}{c.archived_at ? '（已归档）' : ''}</option>)}</Select></label>}<div className="actions"><button className="primary" type="submit">{busy ? '正在保存…' : '保存'}</button><button type="button" onClick={onClose}>取消</button></div></fieldset></form>{error && <p role="alert" className="feedback error">{error}</p>}</Dialog>;
 }
 export default function CategoriesPanel() {
     const data = useQuery({ queryKey: ['timewheel', 'categories'], queryFn: () => timewheelApi.categories(true) });
@@ -90,7 +89,7 @@ export default function CategoriesPanel() {
         </div>
         <div className="classification-toolbar">
           <label className="check"><Checkbox checked={archived} onChange={e => setArchived(e.target.checked)}/>显示归档</label>
-          <Button disabled={busy} onClick={() => setEdit({ kind: 'category' })}><Plus size={17}/>新增大类</Button>
+          <button type="button" disabled={busy} onClick={() => setEdit({ kind: 'category' })}><Plus size={17}/>新增大类</button>
         </div>
       </div>
       <div className="panel-body">

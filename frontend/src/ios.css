@@ -25,7 +25,7 @@ button,input,select,textarea { letter-spacing:inherit }
 label { font-size:14px }
 input:not([type=checkbox]),select,textarea { border-radius:var(--radius-control); font-size:15px }
 button.primary,.journal-count.filled,.is-completed .todo-check { background:var(--tint); color:white }
-button.tinted-button,.auth-form .primary,.calendar-heading>.primary { min-height:44px; padding:10px 18px; border-radius:12px; font-weight:600 }
+button.tinted-button,.auth-form .primary,.calendar-heading>.primary,.settings-panel button[type=submit],.classification-toolbar>button,.journal-add { min-height:44px; padding:10px 18px; border-radius:12px; font-weight:600 }
 button.primary:hover:not(:disabled) { background:color-mix(in srgb,var(--tint) 92%,black) }
 button.tinted-button {
  position:relative; isolation:isolate;
@@ -59,9 +59,13 @@ button.glass-action-btn {
 .tinted-button:active:not(:disabled,[data-glass-ready])::after { opacity:1; transition-duration:60ms }
 button.tinted-button:active:not(:disabled) { transition-duration:65ms }
 .settings-panel button[type=submit]:not(.primary),.wheel-schedules>header button,.journal-manage-toolbar button,
-.classification-toolbar>button,.date-navigation .date-today,.calendar-navigation .calendar-today {
- background:var(--accent-soft); color:var(--accent); font-weight:600; border-radius:var(--radius-control);
+.classification-toolbar>button {
+ background:transparent; color:var(--accent); font-weight:600; border-radius:var(--radius-control);
 }
+.settings-panel button[type=submit]:not(.primary):hover:not(:disabled),.classification-toolbar>button:hover:not(:disabled) {
+ background:var(--accent-soft);
+}
+
 
 /* Native form inputs retain labels, validation and keyboard behavior. */
 .check { cursor:pointer; min-height:36px; user-select:none }
@@ -148,7 +152,7 @@ button.tinted-button:not([data-glass-ready])::before {
 }
 .motion-nav.segmented>:is(button,a):hover:not(:disabled) { color:var(--text); background:rgb(118 118 128 / .06) }
 .motion-nav.segmented>:is(button,a):is(.active,[aria-pressed=true]) { color:var(--text); font-weight:600 }
-.daily-stats-tabs[data-motion-ready] button[aria-pressed=true] { background:transparent }
+.motion-nav.segmented[data-motion-ready]>:is(button,a):is(.active,[aria-pressed=true]) { background:transparent; box-shadow:none }
 :root:not(.dark) :is(.settings-panel,.daily-stats-card,.date-popover) .motion-nav.segmented { background:var(--field) }
 .theme-options.segmented { display:grid; max-width:440px }
 .calendar-view-tabs.segmented button { min-width:46px }
@@ -377,7 +381,7 @@ html.dark .quick-activity.sorting { background:color-mix(in srgb,var(--activity-
 .journal-count:not(.filled) { background:var(--field); color:var(--muted); box-shadow:inset 0 0 0 1px var(--hairline) }
 .journal-item { padding-block:9px }
 .journal-list.is-managing .journal-item:hover { background:var(--field) }
-.journal-add { min-height:46px; background:var(--surface); color:var(--accent); font-weight:600; box-shadow:var(--card-shadow) }
+.journal-add { min-height:46px; background:transparent; color:var(--accent); font-weight:600; box-shadow:none }
 .journal-add:hover:not(:disabled) { background:var(--accent-soft) }
 .journal-manage-toolbar button { min-height:36px; padding:6px 12px; color:var(--accent); background:transparent }
 .journal-manage-toolbar button[aria-pressed=true] { background:var(--accent-soft); color:var(--accent) }
@@ -486,9 +490,8 @@ html.dark .calendar-chip:hover { background:color-mix(in srgb,var(--event-color)
 .settings-compact-field { max-width:240px }
 .settings-interval-row { display:flex; align-items:flex-end; justify-content:space-between; gap:12px 18px; flex-wrap:wrap }
 .settings-interval-row .settings-compact-field { flex:0 1 200px; min-width:170px }
-.settings-interval-row .reminder-presets { margin-bottom:0; gap:6px }
-.reminder-presets button { background:var(--field); min-height:38px; padding:8px 12px; font-size:13px }
-.reminder-presets button[aria-pressed=true] { background:var(--accent-soft) }
+.settings-interval-row .reminder-presets { margin-bottom:0; max-width:100% }
+.reminder-presets.segmented>button { min-height:38px; padding-inline:12px; border:0 }
 .settings-form-footer { display:flex; justify-content:flex-start; margin-top:18px }
 .settings-push-block { display:flex; align-items:center; justify-content:space-between; gap:14px 20px; flex-wrap:wrap }
 .settings-push-copy { flex:1 1 260px; min-width:0; display:grid; gap:6px }
@@ -612,8 +615,8 @@ input[type=file]::file-selector-button:hover { background:var(--accent-soft) }
  .settings-card-list li { flex-direction:column; align-items:stretch; gap:12px }
  .settings-card-list li>button { align-self:flex-end }
  .import-summary-grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
- .reminder-presets { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; width:100% }
- .reminder-presets button { padding-inline:2px; font-size:12px }
+ .reminder-presets.segmented { width:100% }
+ .settings-interval-row .reminder-presets.segmented>button { padding-inline:2px; font-size:12px }
  input:not([type=checkbox]),textarea,select { font-size:16px }
  dialog[open]:has(form) { margin:auto auto 0; width:100%; max-width:none; border-radius:22px 22px 0 0 }
  dialog[open]:has(form) .dialog-scroll { max-height:calc(92dvh - 12px); padding-bottom:calc(18px + env(safe-area-inset-bottom)) }

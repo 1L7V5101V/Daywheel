@@ -1,4 +1,3 @@
-import Button from '../../components/shared/Button';
 import MotionNav from '../../components/shared/MotionNav';
 import { useDialogClose } from '../../components/shared/motion';
 import Dialog from '../../components/shared/Dialog';
@@ -68,6 +67,8 @@ function Panel({ id, title, description, meta, children }: { id?: string; title:
 function Appearance({ user }: { user: User }) {
  const settings = useQuery({ queryKey: ['settings'], queryFn: api.settings });
  const action = useAction();
+ const [pendingTheme, setPendingTheme] = useState<Theme>();
+ const selectedTheme = pendingTheme ?? settings.data?.theme;
  const [zone, setZone] = useState('');
  useEffect(() => {
   if (settings.data) setZone(settings.data.primary_timezone);
@@ -80,19 +81,22 @@ function Appearance({ user }: { user: User }) {
      <h3>外观模式</h3>
      <p className="hint">切换浅色、深色或跟随系统主题。</p>
     </div>
-    <MotionNav segmented as="div" selected={settings.data.theme} className="theme-options" role="group" aria-label="外观模式">
+    <MotionNav segmented as="div" selected={selectedTheme ?? 'system'} className="theme-options" role="group" aria-label="外观模式">
      {([{ value: 'light', label: '浅色', icon: Sun }, { value: 'dark', label: '深色', icon: Moon }, { value: 'system', label: '跟随系统', icon: Monitor }] as const).map(t => {
       const current = settings.data;
-      return <button key={t.value} aria-pressed={current.theme === t.value} disabled={action.busy} onPointerEnter={warmThemeSweep} onFocus={warmThemeSweep} onClick={event => {
+      return <button key={t.value} aria-pressed={selectedTheme === t.value} disabled={action.busy} onPointerEnter={warmThemeSweep} onFocus={warmThemeSweep} onClick={event => {
        const button = event.currentTarget;
        void action.run(async () => {
-        turnThemeWithSweep(t.value, button, () => applyTheme(t.value));
+        setPendingTheme(t.value);
         try {
-         const next = await api.patchSettings({ theme: t.value as Theme });
+         turnThemeWithSweep(t.value, button, () => applyTheme(t.value));
+         const next = await api.patchSettings({ theme: t.value });
          queryClient.setQueryData(['settings'], next);
         } catch (e) {
          applyTheme(current.theme);
          throw e;
+        } finally {
+         setPendingTheme(undefined);
         }
        });
       }}><t.icon size={18}/>{t.label}</button>;
@@ -116,7 +120,7 @@ function Appearance({ user }: { user: User }) {
      <fieldset disabled={action.busy}>
       <div className="settings-inline-form">
        <label>主时区<input required value={zone} onChange={e => setZone(e.target.value)} list="timezones" className="font-mono-time"/><datalist id="timezones">{[...new Set([deviceTimezone(), 'Asia/Hong_Kong', 'Asia/Shanghai', 'Asia/Tokyo', 'Europe/London', 'America/New_York', 'UTC'])].map(z => <option key={z} value={z}/>)}</datalist></label>
-       <Button type="submit">{action.busy ? '正在保存…' : '保存时区'}</Button>
+       <button type="submit">{action.busy ? '正在保存…' : '保存时区'}</button>
       </div>
       <p className="hint settings-block-hint">提醒与日期校验按主时区运行，页面时间按设备时区显示。确认后会沿用当前主时区，仅在系统时区变化时提示切换。</p>
      </fieldset>
@@ -158,7 +162,7 @@ function Security({ user }: { user: User }) {
       <label>新密码<input type="password" required minLength={8} maxLength={1024} autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)}/></label>
       <label>确认新密码<input type="password" required minLength={8} maxLength={1024} autoComplete="new-password" value={confirm} onChange={e => setConfirm(e.target.value)}/></label>
      </div>
-     <div className="actions"><Button type="submit">更新密码</Button></div>
+     <div className="actions"><button type="submit">更新密码</button></div>
     </fieldset>
    </form>
   </div>
@@ -195,7 +199,7 @@ function Security({ user }: { user: User }) {
      }}>
       <fieldset disabled={action.busy}>
        <label>六位验证码<input required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code" value={code} onChange={e => setCode(e.target.value)}/></label>
-       <div className="actions"><Button type="submit">验证并启用</Button><button type="button" onClick={() => { setSetup(null); setCode(''); }}>取消</button></div>
+       <div className="actions"><button type="submit">验证并启用</button><button type="button" onClick={() => { setSetup(null); setCode(''); }}>取消</button></div>
       </fieldset>
      </form>
     </div>
@@ -238,7 +242,7 @@ function TokenDialog({ token, onClose: closeImmediately }: { token: string; onCl
   <h2 id="token-title">保存你的 API 令牌</h2>
   <p>明文只显示这一次。关闭后无法再次查看，请复制并妥善保存。</p>
   <label>令牌<textarea autoFocus readOnly value={token} rows={4} className="font-mono-time"/></label>
-  <div className="actions"><button onClick={() => void action.run(async () => { if (!navigator.clipboard) throw new Error('当前浏览器无法自动复制，请选中令牌手动复制。'); await navigator.clipboard.writeText(token); }, '已复制。')}><Copy size={16}/>复制令牌</button><Button className="primary" onClick={onClose}>我已保存，关闭</Button></div>
+  <div className="actions"><button onClick={() => void action.run(async () => { if (!navigator.clipboard) throw new Error('当前浏览器无法自动复制，请选中令牌手动复制。'); await navigator.clipboard.writeText(token); }, '已复制。')}><Copy size={16}/>复制令牌</button><button className="primary" onClick={onClose}>我已保存，关闭</button></div>
   {action.feedback}
  </Dialog>;
 }
@@ -278,7 +282,7 @@ function Tokens() {
      </div>
      <div className="settings-inline-form">
       <label>过期时间（可选，设备本地时间）<DateInput type="datetime-local" value={expires} onChange={e => setExpires(e.target.value)}/></label>
-      <Button type="submit"><Plus size={16}/>创建令牌</Button>
+      <button type="submit"><Plus size={16}/>创建令牌</button>
      </div>
     </fieldset>
    </form>

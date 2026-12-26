@@ -317,7 +317,7 @@ export default function TimeWheelPage() {
     function moveDay(delta: number) { const d = new Date(day + 'T12:00:00'); d.setDate(d.getDate() + delta); setDay(localDate(d)); }
     const total = splitDay(data?.records ?? [], displayDay, data?.first_record_start_at ?? null, now).filter(s => s.record && !s.record.is_unrecorded).reduce((n, s) => n + s.end - s.start, 0);
     const unrecorded = { id: 'unrecorded', name: '未记录' } as ActivityType;
-    return <section className="timewheel-page timewheel-day-page" aria-busy={busy || calendarBusy || records.isFetching}><TimeWheelHeader description="我已经做了什么" controls={<DateNavigation flat value={day} label="选择日期" current={localDate()} onChange={setDay} onPrevious={() => moveDay(-1)} onNext={() => moveDay(1)} nextDisabled={day >= localDate()}/>}/>
+    return <section className="timewheel-page timewheel-day-page" aria-busy={busy || calendarBusy || records.isFetching}><TimeWheelHeader description="我已经做了什么" controls={<DateNavigation value={day} label="选择日期" current={localDate()} onChange={setDay} onPrevious={() => moveDay(-1)} onNext={() => moveDay(1)} nextDisabled={day >= localDate()}/>}/>
  {(categories.error || records.error) && <LoadError error={categories.error ?? records.error!} retry={() => { void categories.refetch(); void records.refetch(); }}/>}
  {sources.error && <LoadError error={sources.error} retry={() => void sources.refetch()}/>}
  {calendarEvents.error && <LoadError error={calendarEvents.error} retry={() => void calendarEvents.refetch()}/>}

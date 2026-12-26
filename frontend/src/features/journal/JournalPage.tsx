@@ -1,4 +1,3 @@
-import Button from '../../components/shared/Button';
 import DateInput from '../../components/shared/DateInput';
 import { useEffect, useRef, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
@@ -92,7 +91,7 @@ export default function JournalPage() {
   });
  }
  return <section className="module-page journal-page" aria-busy={busy || entries.isFetching}><JournalHeader/>
-  <div className="journal-toolbar journal-date-toolbar"><div className="date-navigation"><Button disabled={!today} onClick={() => today && setSearch({ date: today })}>今天</Button><button className="date-step" title="上一周" onClick={() => setSearch({ date: shiftDate(date, -7) })} aria-label="上一周"><ChevronLeft size={20}/></button><button className="date-step" title="下一周" onClick={() => setSearch({ date: shiftDate(date, 7) })} aria-label="下一周"><ChevronRight size={20}/></button></div><label><span className="sr-only">跳转日期</span><DateInput type="date" value={date} max={today} onChange={e => e.target.value && setSearch({ date: e.target.value })}/></label></div>
+  <div className="journal-toolbar journal-date-toolbar"><div className="date-navigation"><button type="button" className="date-today" disabled={!today} onClick={() => today && setSearch({ date: today })}>今天</button><button className="date-step" title="上一周" onClick={() => setSearch({ date: shiftDate(date, -7) })} aria-label="上一周"><ChevronLeft size={20}/></button><button className="date-step" title="下一周" onClick={() => setSearch({ date: shiftDate(date, 7) })} aria-label="下一周"><ChevronRight size={20}/></button></div><label><span className="sr-only">跳转日期</span><DateInput type="date" value={date} max={today} onChange={e => e.target.value && setSearch({ date: e.target.value })}/></label></div>
   <nav className="journal-week" aria-label="周历">{week.map((day, i) => <button key={day} disabled={!canRecord(day, today)} aria-current={day === date ? 'date' : undefined} onClick={() => setSearch({ date: day })}><span>周{'一二三四五六日'[i]}</span><strong className="font-mono-time">{Number(day.slice(8))}</strong><i className={displayedEntries?.recorded_dates.includes(day) ? 'recorded' : ''}/></button>)}</nav>
   <div className="journal-toolbar journal-manage-toolbar">{manage && <button className="journal-archive-toggle" aria-pressed={archived} onClick={() => setArchived(!archived)}>{archived ? '查看活跃项目' : '查看已归档'}</button>}<button aria-pressed={manage} onClick={() => { setManage(!manage); setArchived(false); }}>{manage ? '完成管理' : '管理'}</button></div>
   {entries.data && date > entries.data.server_today && <p className="muted">未来日期仅供查看，不能打卡或清空。</p>}
@@ -123,7 +122,7 @@ export default function JournalPage() {
    </div>;
   })}</div>
   {!items.isPending && !items.error && !visible.length && <p className="muted">{archived ? '没有已归档的日志项。' : '还没有日志项，新增一项开始记录。'}</p>}
-  <Button className="journal-add" disabled={busy} onClick={() => setEditor({})}>+ 新增</Button>
+  <button type="button" className="journal-add" disabled={busy} onClick={() => setEditor({})}>+ 新增</button>
   {editor && <JournalItemEditor item={editor.item} onClose={() => setEditor(undefined)} onSaved={refresh}/>}
  </section>;
 }

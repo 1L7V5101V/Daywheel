@@ -159,6 +159,8 @@ function paintOptions(
 export type GlassLensProps = {
   /** The selected value (any change slides the lens). `null` = nothing selected. */
   value: string | number | null
+  /** Previous highlight in container-local coordinates when routing replaces the control. */
+  initialRect?: { x: number; y: number; width: number; height: number }
   /** Drag axis. Omit to follow `aria-orientation` / `data-orientation` on the container, or the options' layout. */
   orientation?: 'horizontal' | 'vertical'
   disabled?: boolean
@@ -172,6 +174,7 @@ export type GlassLensProps = {
 
 export function GlassLens({
   value,
+  initialRect,
   orientation,
   disabled = false,
   itemSelector = '[role="radio"], [role="tab"]',
@@ -179,6 +182,7 @@ export function GlassLens({
   highlightSelector = '[data-glass-highlight]',
 }: GlassLensProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const origin = useRef(initialRect)
   const engine = useGlassEngine(disabled)
   const syncRef = useRef<((slide: boolean) => void) | null>(null)
 
@@ -630,6 +634,15 @@ export function GlassLens({
     mo.observe(root, { attributes: true, attributeFilter: ['aria-orientation', 'data-orientation'] })
     const io = new IntersectionObserver(([entry]) => {
       view.visible = entry.isIntersecting
+      const from = origin.current
+      origin.current = undefined
+      if (!from || !target || !view.visible || active || reduced.matches) return
+      // Resume a routed tab change once its new canvas can draw.
+      const x = root.clientLeft + from.x + from.width / 2
+      const y = root.clientTop + from.y + from.height / 2
+      start()
+      place({ x, y, w: from.width, h: from.height, r: target.r })
+      engine.wake()
     })
     io.observe(root)
     const ro = new ResizeObserver(() => {

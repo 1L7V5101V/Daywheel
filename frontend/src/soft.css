@@ -145,9 +145,9 @@ h1,h2,h3{text-wrap:balance}
 .calendar-heading>.primary{border-radius:20px;padding:14px 22px;min-height:50px}
 .calendar-toolbar{display:flex;align-items:center;gap:12px;margin:24px 0 18px;flex-wrap:wrap}
 .calendar-navigation{display:flex;align-items:center;gap:4px}
-.calendar-navigation .calendar-today{background:var(--surface);border-radius:16px;padding:10px 22px;margin-right:8px;min-height:44px}
+.calendar-navigation .calendar-today{background:transparent;border-radius:16px;padding:10px 22px;margin-right:8px;min-height:44px}
 .calendar-navigation .calendar-step{border-radius:50%;background:transparent;width:40px;min-height:40px;padding:8px}
-.calendar-navigation .calendar-step:hover:not(:disabled){background:var(--hover)}
+.calendar-navigation .calendar-today:hover:not(:disabled),.calendar-navigation .calendar-step:hover:not(:disabled){background:var(--hover)}
 .calendar-navigation button:disabled{opacity:1}
 .calendar-range{order:0;margin:0 0 0 6px;font-size:20px;font-weight:500;color:var(--text);letter-spacing:-.02em;flex-basis:auto}
 .calendar-view-tabs{margin-left:auto;padding:4px;border-radius:18px;background:var(--hover);gap:2px}

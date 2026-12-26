@@ -10,13 +10,15 @@ type Rect = { x: number; y: number; width: number; height: number };
 // Module view headers remount on navigation. Retain only their last indicator geometry.
 const positions = new Map<string, { selected: string; rect: Rect }>();
 
-const ITEM_SELECTOR = ':scope > :is(a, button)';
-const SELECTED_SELECTOR = ':scope > :is(.active, [aria-pressed="true"], [aria-selected="true"])';
+// The lens uses these selectors for closest() and matches() as well as querying the track.
+const ITEM_SELECTOR = 'a, button';
+const SELECTED_SELECTOR = '.active, [aria-pressed="true"], [aria-selected="true"]';
 
-export default function MotionNav({ as: Element = 'nav', selected, memoryKey, segmented = false, flat = false, className = '', children, ...props }: HTMLAttributes<HTMLElement> & { as?: 'nav' | 'div'; selected: string; memoryKey?: string; segmented?: boolean; flat?: boolean }) {
+export default function MotionNav({ as: Element = 'nav', selected, memoryKey, segmented = false, className = '', children, ...props }: HTMLAttributes<HTMLElement> & { as?: 'nav' | 'div'; selected: string; memoryKey?: string; segmented?: boolean }) {
  const root = useRef<HTMLElement>(null), indicator = useRef<HTMLSpanElement>(null);
  const animation = useRef<Animation | null>(null);
- const previous = useRef<{ selected: string; rect: Rect } | undefined>(memoryKey ? positions.get(memoryKey) : undefined);
+ const initial = useRef(memoryKey ? positions.get(memoryKey) : undefined);
+ const previous = useRef(initial.current);
  useLayoutEffect(() => {
   const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
   const stop = () => animation.current?.cancel();
@@ -26,8 +28,16 @@ export default function MotionNav({ as: Element = 'nav', selected, memoryKey, se
  useLayoutEffect(() => {
   const nav = root.current!, plate = indicator.current!;
   const measure = (animate: boolean) => {
-   const target = nav.querySelector<HTMLElement>(':scope > .active, :scope > [aria-pressed="true"], :scope > [aria-selected="true"]');
-   if (!target || !target.offsetWidth || !nav.offsetWidth) return;
+   const target = nav.querySelector<HTMLElement>(SELECTED_SELECTOR);
+   if (!target) {
+    // A custom reminder interval can leave all presets unselected.
+    animation.current?.cancel();
+    delete plate.dataset.ready;
+    delete nav.dataset.motionReady;
+    previous.current = undefined;
+    return;
+   }
+   if (!target.offsetWidth || !nav.offsetWidth) return;
    const next = { x: target.offsetLeft, y: target.offsetTop, width: target.offsetWidth, height: target.offsetHeight };
    const old = previous.current;
    if (!animate && old && Object.keys(next).every(key => next[key as keyof Rect] === old.rect[key as keyof Rect])) return;
@@ -66,10 +76,11 @@ export default function MotionNav({ as: Element = 'nav', selected, memoryKey, se
    next.focus({ preventScroll: true });
    next.click();
   }}>
-  {!flat && !className.includes('bottom-nav') && (
+  {segmented && (
    <Suspense fallback={null}>
     <GlassLens
      value={selected}
+     initialRect={initial.current?.selected !== selected ? initial.current?.rect : undefined}
      itemSelector={ITEM_SELECTOR}
      selectedSelector={SELECTED_SELECTOR}
      highlightSelector=".motion-nav-indicator"

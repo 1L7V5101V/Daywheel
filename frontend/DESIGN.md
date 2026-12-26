@@ -138,7 +138,7 @@ Web 入口最后载入 `src/ios.css`，在基础布局和交互动效上定义�
 
 ### 实色玻璃
 
-- `Button` 按需加载 Liquid Glass 的 `GlassLayer`。主操作、今天、本月、添加日程和部分设置操作采用 `material="tinted"`。底色由控件提供，边缘反射与按压光照由共享 WebGL 2 上下文渲染。
+- `Button` 按需加载 Liquid Glass 的 `GlassLayer`。新建日程等主操作采用 `material="tinted"`。底色由控件提供，边缘反射与按压光照由共享 WebGL 2 上下文渲染。
 - 保持宿主的 `background-image` 为 `none`，否则库会跳过绘制。加载期间和 WebGL 2 不可用时，由 `::before` 显示 CSS 高光。浏览器设置减少动态效果时，控件保留状态反馈。
 - 分段选中块、开关、勾选框和快捷活动用 CSS 表现同方向的高光与内阴影。日历网格、时间轮扇区和长列表保留数据色。透明模糊用于菜单、对话框、提示与手机底部导航。
 - 库源码在 `src/vendor/liquid-glass/`，许可随构建发布到 `liquid-glass-LICENSE.txt`。日期滚轮的投影、弹簧与开关拖动逻辑按现有表单接口移植。

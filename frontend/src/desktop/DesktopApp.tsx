@@ -60,7 +60,12 @@ function Dashboard({ bridge, user, state, onState, onLogout, notice, now }: {
    <button className="desktop-settings-trigger" aria-label="桌面设置" aria-expanded={settingsOpen} onClick={() => setSettingsOpen(!settingsOpen)}><MoreHorizontal size={19}/></button>
   </div>
   {settingsOpen && <DesktopSettingsPopover bridge={bridge} state={state} onState={next => onState(old => ({ ...next, connectionStatus: old.connectionStatus }))} onSync={() => void manualSync()} onLogout={onLogout} onClose={closeSettings} notice={notice} busy={data.busy}/>}
-  <MotionNav selected={tab} className="desktop-tabs" aria-label="桌面模块" role="tablist">{['时间轮', '待办', '日志'].map(value => <button key={value} role="tab" id={'tab-' + value} aria-controls="desktop-panel" aria-selected={tab === value} tabIndex={tab === value ? 0 : -1} onKeyDown={e => { if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return; e.preventDefault(); const tabs = ['时间轮', '待办', '日志']; const next = tabs[(tabs.indexOf(value) + (e.key === 'ArrowRight' ? 1 : 2)) % 3]; setTab(next); document.getElementById('tab-' + next)?.focus(); }} onClick={() => setTab(value)}>{value}</button>)}</MotionNav>
+  <MotionNav segmented selected={tab} className="desktop-tabs" aria-label="桌面模块" role="tablist">
+   {['时间轮', '待办', '日志'].map(value => (
+    <button key={value} role="tab" id={'tab-' + value} aria-controls="desktop-panel" aria-selected={tab === value}
+     tabIndex={tab === value ? 0 : -1} onClick={() => setTab(value)}>{value}</button>
+   ))}
+  </MotionNav>
   <div ref={panel} id="desktop-panel" className="desktop-panel" role="tabpanel" aria-labelledby={'tab-' + tab}>
    {!snapshot ? <div className="desktop-empty"><p>{offline ? '当前离线，登录后联网加载一次即可使用离线预览' : '正在读取今日记录…'}</p><button onClick={() => void manualSync()}>重试连接</button></div> : <>
     {tab === '时间轮' && <DesktopWheelWidget snapshot={snapshot.wheel} categories={snapshot.categories} occurrences={snapshot.occurrences} now={now} busy={data.busy} onIntent={data.act} onHistory={history} onOpenCalendar={() => { if (offline) notice('当前离线，查看或编辑日程需要联网'); else open('/calendar'); }} notice={notice}/>}

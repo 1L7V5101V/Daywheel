@@ -1,5 +1,4 @@
 import { Checkbox } from '../../components/shared/ChoiceControls';
-import Button from '../../components/shared/Button';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
@@ -71,11 +70,11 @@ export default function GoogleCalendarPanel() {
       {current.calendars.length === 0 && <p className="hint google-connection-note">暂无可同步的日历，可点击「立即同步」重新获取。</p>}
      </> : <div className="google-connection-row">
       <p className="hint google-connection-note">{current.disconnected_at ? '已断开连接 · ' + dateTime(current.disconnected_at) : '尚未连接 Google Calendar。'}</p>
-      {current.configured && <Button type="button" className="primary" disabled={busy} onClick={() => void run('connect', async () => {
+      {current.configured && <button type="button" className="primary" disabled={busy} onClick={() => void run('connect', async () => {
        const result = await googleCalendarApi.authUrl(deviceTimezone());
        window.location.assign(result.auth_url);
        return null;
-      })}>{operation === 'connect' ? '正在前往 Google…' : '连接 Google Calendar'}</Button>}
+      })}>{operation === 'connect' ? '正在前往 Google…' : '连接 Google Calendar'}</button>}
      </div>}
     </div>
     {current.calendars.length > 0 && <div className="settings-block">

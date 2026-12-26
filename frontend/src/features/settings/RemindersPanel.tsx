@@ -1,6 +1,6 @@
-import Button from '../../components/shared/Button';
 import { Switch } from '../../components/shared/ChoiceControls';
 import DateInput from '../../components/shared/DateInput';
+import MotionNav from '../../components/shared/MotionNav';
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api';
@@ -33,7 +33,12 @@ function ReminderForm({ settings }: { settings: Settings }) {
     <div className={'settings-subcontrols' + (draft.timewheel_reminder_enabled ? '' : ' is-inactive')}>
      <div className="settings-interval-row">
       <label className="settings-compact-field">连续未记录时长（分钟）<input type="number" required min="1" step="1" value={draft.timewheel_reminder_interval_min} onChange={e => set('timewheel_reminder_interval_min', e.target.valueAsNumber)}/></label>
-      <div className="actions reminder-presets" role="group" aria-label="常用提醒间隔">{[60, 90, 120, 180].map(value => <button type="button" key={value} aria-pressed={draft.timewheel_reminder_interval_min === value} onClick={() => set('timewheel_reminder_interval_min', value)}>{value} 分钟</button>)}</div>
+      <MotionNav segmented as="div" selected={String(draft.timewheel_reminder_interval_min)} className="reminder-presets" role="group" aria-label="常用提醒间隔">
+       {[60, 90, 120, 180].map(value => (
+        <button type="button" key={value} aria-pressed={draft.timewheel_reminder_interval_min === value}
+         onClick={() => set('timewheel_reminder_interval_min', value)}>{value} 分钟</button>
+       ))}
+      </MotionNav>
      </div>
     </div>
    </div>
@@ -64,7 +69,7 @@ function ReminderForm({ settings }: { settings: Settings }) {
    </div>
 
    <div className="settings-form-footer">
-    <Button type="submit">{action.busy ? '正在保存…' : '保存提醒设置'}</Button>
+    <button type="submit">{action.busy ? '正在保存…' : '保存提醒设置'}</button>
    </div>
   </fieldset>
   {action.feedback}

@@ -1,4 +1,3 @@
-import Button from '../../components/shared/Button';
 import ExportGlowBand from '../../components/shared/ExportGlowBand';
 import Select from '../../components/shared/Select';
 import DateInput from '../../components/shared/DateInput';
@@ -69,14 +68,14 @@ export default function DataExchangePanel() {
     <ul className="import-summary-grid">{Object.entries(counts).map(([key, label]) => <li key={key}><span>{label}</span><strong>{preview.summary[key as keyof ImportSummary]}</strong></li>)}</ul>
     {preview.conflicts.length > 0 && <><h4>冲突明细</h4><ul className="item-list settings-card-list">{preview.conflicts.map((conflict, index) => <li key={index}><div><h3>第 {conflict.row_index} 行 · {kinds[conflict.kind]}</h3><p>{reasons[conflict.reason] ?? conflict.reason}</p><p style={{ overflowWrap: 'anywhere' }}>{conflict.detail}</p></div></li>)}</ul></>}
     <p className="hint">预览有效期为 15 分钟。确认时会重新检查冲突，以实际导入结果为准。</p>
-    <div className="actions"><Button type="button" className="primary" disabled={action.busy} onClick={() => void action.run(async () => {
+    <div className="actions"><button type="button" className="primary" disabled={action.busy} onClick={() => void action.run(async () => {
      // A consumed token must never be submitted again, even if refreshing queries fails.
      const token = preview.preview_token;
      setPreview(null);
      const imported = await dataApi.confirm(token);
      setResult(`已导入 ${imported.imported_count} 行，跳过 ${imported.skipped_conflict_count} 行。`);
      await Promise.all(['timewheel', 'todos', 'journal', 'settings'].map(key => queryClient.invalidateQueries({ queryKey: [key] })));
-    }, '导入完成。')}>{preview.is_empty_instance ? '确认导入' : '只导入无冲突部分'}</Button><button type="button" disabled={action.busy} onClick={resetPreview}>取消</button></div>
+    }, '导入完成。')}>{preview.is_empty_instance ? '确认导入' : '只导入无冲突部分'}</button><button type="button" disabled={action.busy} onClick={resetPreview}>取消</button></div>
    </section>}
    {result && <p role="status" className="feedback">{result}</p>}
    {action.feedback}
