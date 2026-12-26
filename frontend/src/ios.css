@@ -647,6 +647,7 @@ input[type=file]::file-selector-button:hover { background:var(--accent-soft) }
  align-items:baseline;
 }
 .t-digit-slot { position:relative; display:inline-block }
+.t-digit-group [data-glyph]::before { content:attr(data-glyph) }
 .t-digit-old { position:absolute; inset:0; text-align:center; pointer-events:none; opacity:0 }
 .t-digit { display:inline-block; white-space:pre }
 .t-digit-group.is-animating .t-digit {
