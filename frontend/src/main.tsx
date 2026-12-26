@@ -10,4 +10,5 @@ import './interactions.css';
 import './wheel-motion.css';
 import './date-picker.css';
 import './ios.css';
+import './dashboard.css';
 ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><QueryClientProvider client={queryClient}><BrowserRouter><App /></BrowserRouter></QueryClientProvider></React.StrictMode>);

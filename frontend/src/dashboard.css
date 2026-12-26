@@ -1,0 +1,117 @@
+/* Flat, color-coded daily dashboard. The native widget keeps its own styles. */
+.app-shell:has(.timewheel-day-page){background:var(--surface)}
+.sidebar .daywheel-brand-mark{
+ width:30px;height:30px;border-radius:50%;flex:none;
+ background:conic-gradient(#e8d5f4 0deg 45deg,#abc5ed 45deg 105deg,#a8dbcc 105deg 170deg,#c6e3a8 170deg 225deg,#ffdfa1 225deg 280deg,#f5bcab 280deg 330deg,#e8d5f4 330deg);
+ position:relative;
+}
+.sidebar .daywheel-brand-mark::after{content:'';position:absolute;inset:7px;border-radius:50%;background:var(--surface)}
+.sidebar .brand{font-size:18px;font-weight:750;gap:9px;letter-spacing:-.035em}
+.sidebar nav a,.sidebar nav a.active,.sidebar nav a.active:hover{color:var(--text)}
+.sidebar nav a svg,.sidebar nav a.active svg{color:var(--muted);stroke-width:1.8}
+.sidebar .motion-nav-indicator{background:var(--field);box-shadow:none;border:0;border-radius:12px}
+.sidebar nav a:hover{background:var(--field)}
+.sidebar .motion-nav[data-motion-ready] a.active{background:transparent}
+.sidebar-footer{gap:5px}
+.sidebar-footer button.pixel-theme-toggle{margin-left:auto}
+.timewheel-day-page{max-width:1600px;min-width:0}
+.timewheel-day-page .timewheel-heading{gap:24px}
+.timewheel-day-page .timewheel-title-group{justify-content:flex-start;gap:32px}
+.timewheel-day-page h1{font-size:clamp(29px,2.3vw,36px);font-weight:750;white-space:nowrap}
+.timewheel-day-page .timewheel-views{background:color-mix(in srgb,var(--field) 50%,var(--surface));border:1px solid var(--hairline);border-radius:15px;padding:3px;gap:3px;box-shadow:none}
+.timewheel-day-page .timewheel-views a{padding:9px 24px;min-height:40px;color:var(--text);font-size:16px;font-weight:500;border-radius:11px;white-space:nowrap}
+.timewheel-day-page .timewheel-views a.active{color:var(--text);font-weight:700;background:var(--field);box-shadow:none}
+.timewheel-day-page .timewheel-views[data-motion-ready] a.active{background:transparent}
+.timewheel-day-page .timewheel-views .motion-nav-indicator{background:var(--field);box-shadow:none;border:0}
+.timewheel-day-page .timewheel-header-controls{margin:0;width:auto;flex-shrink:0}
+.timewheel-day-page .compact-date-navigation{gap:10px;align-items:center}
+.timewheel-day-page .date-today,.timewheel-day-page .wheel-schedules>header button{background:var(--field);color:var(--text);box-shadow:none;border:0;border-radius:12px;font-weight:650;font-size:16px;padding:8px 15px;min-height:42px}
+.timewheel-day-page .date-today:hover:not(:disabled),.timewheel-day-page .wheel-schedules>header button:hover:not(:disabled){background:var(--hover)}
+.timewheel-day-page .date-step{background:transparent;box-shadow:none;color:var(--text)}
+.timewheel-day-page .date-step:hover:not(:disabled){background:var(--field)}
+.timewheel-day-page .compact-date-navigation .date-label{width:218px;max-width:100%;margin:0}
+.timewheel-day-page .compact-date-navigation .date-field>input{background:color-mix(in srgb,var(--field) 42%,var(--surface));box-shadow:inset 0 0 0 1px var(--hairline);height:46px;border-radius:13px}
+.timewheel-day-page .compact-date-navigation .date-field-value{font-size:17px;color:var(--text)}
+.timewheel-day-page .timewheel-layout{padding:0;margin-top:35px;grid-template-columns:minmax(0,43fr) minmax(0,57fr);gap:20px;background:transparent;box-shadow:none;border:0;border-radius:0;align-items:start}
+.timewheel-day-page .wheel-column{padding-top:34px;min-width:0}
+.timewheel-day-page .wheel-wrap{max-width:660px;margin:0 auto}
+.timewheel-day-page .timewheel-svg{overflow:visible;max-width:100%}
+.dashboard-wheel-track{fill:color-mix(in srgb,#f4dfd2 31%,var(--surface))}
+html.dark .dashboard-wheel-track{fill:var(--field)}
+.dashboard-wheel .dashboard-empty-planned{fill:transparent;stroke:none}
+.dashboard-wheel .dashboard-empty-planned:hover{fill:var(--field)}
+.dashboard-wheel .wheel-hour{font-family:var(--font-ui);font-variant-numeric:tabular-nums;font-size:14px;font-weight:500;fill:var(--text)}
+.dashboard-wheel .wheel-label{font-size:14px;font-weight:650}
+.dashboard-wheel .wheel-ticks line{stroke:var(--muted);stroke-width:.65;stroke-linecap:round;opacity:.65}
+.dashboard-wheel .wheel-ticks .major-tick{stroke-width:1;opacity:.85}
+.dashboard-wheel .dashboard-now-label rect{fill:var(--field)}
+.dashboard-wheel .dashboard-now-label text{fill:var(--text);font-size:11px;font-weight:700;font-variant-numeric:tabular-nums}
+.dashboard-wheel .dashboard-now-dot,.dashboard-wheel .red-line-knob{fill:var(--muted);stroke:var(--surface);stroke-width:2}
+.dashboard-wheel .red-line-handle.is-moved .red-line-knob{fill:#bb5558}
+.dashboard-wheel .dashboard-wheel-summary line{stroke:var(--muted);stroke-width:.7;opacity:.55}
+.dashboard-wheel .dashboard-wheel-caption{font-size:13px;font-weight:500;fill:var(--muted)}
+.dashboard-wheel .dashboard-wheel-total{font-family:var(--font-ui);font-size:36px;font-weight:750;font-variant-numeric:tabular-nums;fill:var(--text)}
+.dashboard-wheel .dashboard-wheel-unit{font-size:19px;font-weight:650}
+.timewheel-day-page .wheel-detail{min-height:40px;margin-top:12px}
+.timewheel-day-page .quick-panel{padding:0;min-width:0}
+.timewheel-day-page .quick-panel h2{font-size:clamp(21px,1.8vw,28px);font-weight:750;margin:0 0 22px;letter-spacing:-.025em}
+.timewheel-day-page .quick-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px 14px;margin:0}
+.timewheel-day-page .quick-activity{
+ display:flex;justify-content:center;align-items:center;min-width:0;min-height:clamp(40px,3.1vw,48px);padding:8px 12px;gap:0;
+ position:relative;isolation:auto;overflow:hidden;border:0;border-radius:12px;box-shadow:none;
+ font-size:clamp(15px,1.45vw,22px);font-weight:700;line-height:1.3;
+ background:color-mix(in srgb,var(--activity-color) 18%,var(--surface));color:color-mix(in srgb,var(--activity-color) 63%,#17181c);
+}
+.timewheel-day-page .quick-activity::before,.timewheel-day-page .quick-activity::after{display:none}
+.timewheel-day-page .quick-activity>.quick-activity-label{flex:1;min-width:0;text-align:center;overflow-wrap:anywhere}
+.timewheel-day-page .quick-activity>.quick-sort-handle{position:absolute;top:0;bottom:0;right:0;width:24px;min-height:0;margin:0;opacity:0;pointer-events:none}
+.timewheel-day-page .quick-activity:hover>.quick-sort-handle,.timewheel-day-page .quick-activity:focus-visible>.quick-sort-handle{opacity:.55;pointer-events:auto}
+.timewheel-day-page .quick-activity:hover:not(:disabled){background:color-mix(in srgb,var(--activity-color) 27%,var(--surface))}
+.timewheel-day-page .quick-activity.sorting{background:color-mix(in srgb,var(--activity-color) 33%,var(--surface));outline:2px solid var(--focus)}
+.timewheel-day-page .quick-activity[data-activity-id="unrecorded"]{background:var(--field);color:var(--muted);box-shadow:none;grid-column:3}
+.timewheel-day-page .quick-activity:disabled{opacity:.55}
+html.dark .timewheel-day-page .quick-activity{background:color-mix(in srgb,var(--activity-color) 25%,var(--surface));color:color-mix(in srgb,var(--activity-color) 70%,white);box-shadow:none}
+html.dark .timewheel-day-page .quick-activity[data-activity-id="unrecorded"]{background:var(--field);color:var(--muted)}
+html.dark .timewheel-day-page .quick-activity:hover:not(:disabled){background:color-mix(in srgb,var(--activity-color) 35%,var(--surface))}
+.timewheel-day-page .wheel-schedules{margin-top:clamp(30px,4.2vw,66px);padding-top:25px;border-top:1px solid var(--hairline)}
+.timewheel-day-page .wheel-schedules>header h2{margin:0}
+.timewheel-day-page .wheel-schedules>header button{font-size:15px}
+.timewheel-day-page .schedule-empty{font-size:16px;color:var(--muted)}
+@media(min-width:641px){
+ .sidebar{width:164px;padding:34px 13px 24px;border-right:1px solid var(--hairline);background:var(--surface)}
+ .sidebar .brand{padding:0 6px}
+ .sidebar nav{margin-top:38px;gap:7px}
+ .sidebar nav a{min-height:44px;padding:9px 13px;gap:12px;font-size:15px}
+ .sidebar-footer{padding:18px 6px 0}
+ .sidebar-account{gap:7px;font-size:13px;flex-wrap:wrap}
+ .sidebar-footer button{padding:7px 3px}
+ .main-content{margin-left:164px;padding:28px clamp(25px,2.5vw,40px) 48px}
+}
+@media(max-width:1100px){
+ .timewheel-day-page .timewheel-title-group{gap:15px}
+ .timewheel-day-page .timewheel-views a{padding-inline:14px;font-size:14px}
+ .timewheel-day-page .compact-date-navigation{gap:3px}
+ .timewheel-day-page .compact-date-navigation .date-label{width:178px}
+ .timewheel-day-page .compact-date-navigation .date-field-value{font-size:14px}
+ .timewheel-day-page .timewheel-layout{grid-template-columns:1fr;gap:16px;margin-top:24px}
+ .timewheel-day-page .wheel-column{padding-top:0}
+ .timewheel-day-page .wheel-wrap{max-width:520px}
+ .timewheel-day-page .quick-grid{gap:8px 10px}
+ .timewheel-day-page .quick-activity{min-height:44px}
+}
+@media(max-width:640px){
+ .timewheel-day-page .timewheel-heading{gap:10px}
+ .timewheel-day-page .timewheel-title-group{justify-content:space-between;gap:10px}
+ .timewheel-day-page .timewheel-views a{padding:7px 10px;min-height:34px;font-size:13px}
+ .timewheel-day-page .timewheel-header-controls{width:100%}
+ .timewheel-day-page .compact-date-navigation{display:flex;justify-content:space-between;gap:4px}
+ .timewheel-day-page .compact-date-navigation .date-label{flex:0 1 170px;width:auto;margin-left:auto}
+ .timewheel-day-page .date-today{font-size:14px;padding:8px 11px}
+ .timewheel-day-page .timewheel-layout{margin-top:18px;gap:8px}
+ .timewheel-day-page .wheel-wrap{max-width:420px}
+ .timewheel-day-page .wheel-detail{min-height:25px}
+ .timewheel-day-page .quick-panel h2{font-size:20px;margin-bottom:13px}
+ .timewheel-day-page .quick-activity{min-height:44px;padding:7px 4px;border-radius:10px;font-size:14px}
+ .timewheel-day-page .quick-grid{gap:7px}
+ .timewheel-day-page .wheel-schedules>header h2{margin:0}
+}

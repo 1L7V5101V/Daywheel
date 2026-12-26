@@ -13,7 +13,7 @@ const positions = new Map<string, { selected: string; rect: Rect }>();
 const ITEM_SELECTOR = ':scope > :is(a, button)';
 const SELECTED_SELECTOR = ':scope > :is(.active, [aria-pressed="true"], [aria-selected="true"])';
 
-export default function MotionNav({ as: Element = 'nav', selected, memoryKey, segmented = false, className = '', children, ...props }: HTMLAttributes<HTMLElement> & { as?: 'nav' | 'div'; selected: string; memoryKey?: string; segmented?: boolean }) {
+export default function MotionNav({ as: Element = 'nav', selected, memoryKey, segmented = false, flat = false, className = '', children, ...props }: HTMLAttributes<HTMLElement> & { as?: 'nav' | 'div'; selected: string; memoryKey?: string; segmented?: boolean; flat?: boolean }) {
  const root = useRef<HTMLElement>(null), indicator = useRef<HTMLSpanElement>(null);
  const animation = useRef<Animation | null>(null);
  const previous = useRef<{ selected: string; rect: Rect } | undefined>(memoryKey ? positions.get(memoryKey) : undefined);
@@ -66,7 +66,7 @@ export default function MotionNav({ as: Element = 'nav', selected, memoryKey, se
    next.focus({ preventScroll: true });
    next.click();
   }}>
-  {!className.includes('bottom-nav') && (
+  {!flat && !className.includes('bottom-nav') && (
    <Suspense fallback={null}>
     <GlassLens
      value={selected}

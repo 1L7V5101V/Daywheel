@@ -3,7 +3,7 @@ import { useDialogClose } from '../../components/shared/motion';
 import Dialog from '../../components/shared/Dialog';
 import DateNavigation from '../../components/shared/DateNavigation';
 import DateInput from '../../components/shared/DateInput';
-import { lazy, memo, Suspense, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { memo, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Bell, ChevronRight, Equal } from 'lucide-react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -35,9 +35,6 @@ function calendarQueries(date: string, tz: string) {
     };
 }
 
-const GlassLayer = lazy(() => import('../../vendor/liquid-glass/glass-layer')
-    .catch(() => ({ default: () => <></> })));
-const QUICK_GLASS_OPTICS = { light: 0.62, rim: 0.58, rimWidth: 0.55, bevel: 0.38, fresnel: 0.42, inner: 0.16, reflection: 0.42, shadow: 0.14, shadowOffset: 0.32 };
 function QuickButton({ type, disabled, color, onQuick, onLong, onMove, before, after }: {
     type: ActivityType;
     disabled: boolean;
@@ -57,7 +54,7 @@ function QuickButton({ type, disabled, color, onQuick, onLong, onMove, before, a
     const [sorting, setSorting] = useState(false);
     useEffect(() => () => { if (gesture.current)
         clearTimeout(gesture.current.timer); }, []);
-    return <button disabled={disabled} data-glass-host="" data-glass-tempo="quick" onClick={e => { if (e.detail === 0 && !gesture.current)
+    return <button disabled={disabled} onClick={e => { if (e.detail === 0 && !gesture.current)
         onQuick(); }} className={'quick-activity' + (sorting ? ' sorting' : '')} style={{ '--activity-color': color } as CSSProperties} data-activity-id={type.id} aria-keyshortcuts="Enter Shift+Enter Alt+ArrowLeft Alt+ArrowRight" onKeyDown={e => { if (e.altKey && type.id !== 'unrecorded' && ['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown'].includes(e.key)) { e.preventDefault(); const target = ['ArrowLeft', 'ArrowUp'].includes(e.key) ? before : after; if (target) onMove(type.id, target); return; } if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         if (e.shiftKey)
@@ -65,7 +62,7 @@ function QuickButton({ type, disabled, color, onQuick, onLong, onMove, before, a
         else
             onQuick();
     } }} onPointerDown={e => { if (e.button !== 0)
-        return; const box = e.currentTarget.getBoundingClientRect(); e.currentTarget.style.setProperty('--glow-x', (e.clientX - box.left) + 'px'); e.currentTarget.style.setProperty('--glow-y', (e.clientY - box.top) + 'px'); const handle = (e.target as Element).closest('[data-sort-handle]'); e.currentTarget.setPointerCapture(e.pointerId); const g = { x: e.clientX, y: e.clientY, id: e.pointerId, mode: handle ? 'sort' : 'press' as 'press' | 'long' | 'sort', timer: setTimeout(() => { if (gesture.current?.mode === 'press') {
+        return; const handle = (e.target as Element).closest('[data-sort-handle]'); e.currentTarget.setPointerCapture(e.pointerId); const g = { x: e.clientX, y: e.clientY, id: e.pointerId, mode: handle ? 'sort' : 'press' as 'press' | 'long' | 'sort', timer: setTimeout(() => { if (gesture.current?.mode === 'press') {
             gesture.current.mode = 'long';
             onLong();
         } }, 450) }; gesture.current = g; if (handle) { clearTimeout(g.timer); setSorting(true); } }} onPointerMove={e => { const g = gesture.current; if (g && g.mode === 'press' && Math.hypot(e.clientX - g.x, e.clientY - g.y) > 8) {
@@ -84,7 +81,7 @@ function QuickButton({ type, disabled, color, onQuick, onLong, onMove, before, a
             onMove(type.id, target);
     } }} onPointerCancel={() => { if (gesture.current)
         clearTimeout(gesture.current.timer); gesture.current = null; setSorting(false); }}>
- <Suspense fallback={null}><GlassLayer material="tinted" optics={QUICK_GLASS_OPTICS} pull={!sorting}/></Suspense><span>{type.name}</span>{type.id !== 'unrecorded' && <span className="quick-sort-handle" data-sort-handle title="拖动排序" aria-hidden="true"><Equal size={16} strokeWidth={1.5}/></span>}</button>;
+ <span className="quick-activity-label">{type.name}</span>{type.id !== 'unrecorded' && <span className="quick-sort-handle" data-sort-handle title="拖动排序" aria-hidden="true"><Equal size={16} strokeWidth={1.5}/></span>}</button>;
 }
 function SqueezeDialog({ onConfirm, onCancel: closeImmediately, label }: {
     onConfirm: () => void;
@@ -320,16 +317,16 @@ export default function TimeWheelPage() {
     function moveDay(delta: number) { const d = new Date(day + 'T12:00:00'); d.setDate(d.getDate() + delta); setDay(localDate(d)); }
     const total = splitDay(data?.records ?? [], displayDay, data?.first_record_start_at ?? null, now).filter(s => s.record && !s.record.is_unrecorded).reduce((n, s) => n + s.end - s.start, 0);
     const unrecorded = { id: 'unrecorded', name: '未记录' } as ActivityType;
-    return <section className="timewheel-page" aria-busy={busy || calendarBusy || records.isFetching}><TimeWheelHeader description="我已经做了什么" controls={<DateNavigation value={day} label="选择日期" current={localDate()} onChange={setDay} onPrevious={() => moveDay(-1)} onNext={() => moveDay(1)} nextDisabled={day >= localDate()}/>}/>
+    return <section className="timewheel-page timewheel-day-page" aria-busy={busy || calendarBusy || records.isFetching}><TimeWheelHeader description="我已经做了什么" controls={<DateNavigation flat value={day} label="选择日期" current={localDate()} onChange={setDay} onPrevious={() => moveDay(-1)} onNext={() => moveDay(1)} nextDisabled={day >= localDate()}/>}/>
  {(categories.error || records.error) && <LoadError error={categories.error ?? records.error!} retry={() => { void categories.refetch(); void records.refetch(); }}/>}
  {sources.error && <LoadError error={sources.error} retry={() => void sources.refetch()}/>}
  {calendarEvents.error && <LoadError error={calendarEvents.error} retry={() => void calendarEvents.refetch()}/>}
  {eventEditor.feedback}
 
- {data && categories.data ? <><div className="timewheel-layout"><div><TimeWheelSvg day={displayDay} now={now} records={data.records} categories={categories.data} anchor={data.first_record_start_at} disabled={busy || calendarBusy || !!confirm || records.isPlaceholderData} plannedOccurrences={plannedOccurrences} onSelectPlanned={openPlanned} onCreatePlanned={writable ? createPlanned : undefined} backfill={backfill ?? undefined} onBackfillEnd={(ms, commit) => { if (commit)
+ {data && categories.data ? <><div className="timewheel-layout"><div className="wheel-column"><TimeWheelSvg dashboard totalMs={total} day={displayDay} now={now} records={data.records} categories={categories.data} anchor={data.first_record_start_at} disabled={busy || calendarBusy || !!confirm || records.isPlaceholderData} plannedOccurrences={plannedOccurrences} onSelectPlanned={openPlanned} onCreatePlanned={writable ? createPlanned : undefined} backfill={backfill ?? undefined} onBackfillEnd={(ms, commit) => { if (commit)
         void submitBackfill(ms);
     else
-        setBackfill(b => b && b.end !== ms ? { ...b, end: ms } : b); }} redLineEnd={redLineEnd} redLineMin={fixedStart} onRedLineChange={setRedLineEnd} onSelect={openSegment} onBoundary={b => void adjust(b)}/><p className="day-total">当天已记录 <span className="font-mono-time">{duration(total)}</span></p></div>
+        setBackfill(b => b && b.end !== ms ? { ...b, end: ms } : b); }} redLineEnd={redLineEnd} redLineMin={fixedStart} onRedLineChange={setRedLineEnd} onSelect={openSegment} onBoundary={b => void adjust(b)}/></div>
  <div className="quick-panel">
  <h2>快速记录</h2>
  {highlight && <button className="schedule-highlight" disabled={scheduleLocked} onClick={() => openPlanned(highlight.occurrence)}><span className="schedule-highlight-heading"><span><Bell size={15}/>{highlight.mode === 'upcoming' ? '即将开始' : '进行中'}</span><span>{highlight.minutes} 分钟{highlight.mode === 'upcoming' ? '后开始' : '后结束'}</span></span><strong>{highlight.occurrence.title}</strong><small>{scheduleTime(highlight.occurrence)} · {highlight.occurrence.calendar_name}</small></button>}
@@ -339,7 +336,7 @@ export default function TimeWheelPage() {
  {backfill && <div className="backfill-panel"><h3>补录 · {backfill.name}</h3><p className="font-mono-time">固定起点 {localInput(backfill.start).replace('T', ' ')}</p><p className="hint">拖动圆盘结束线并松手保存，或切换日期选择跨日终点。</p><label>结束日期与时间<DateInput type="datetime-local" step="1" min={localInput(backfill.start)} max={localInput(now)} value={localInput(backfill.end)} onChange={e => { const ms = Date.parse(e.target.value); if (Number.isFinite(ms))
         setBackfill({ ...backfill, end: Math.max(backfill.start, Math.min(now, ms)) }); }}/></label><div className="actions"><Button disabled={busy || backfill.end <= backfill.start} onClick={() => void submitBackfill(backfill.end)}>确认补录</Button><button onClick={() => setBackfill(null)}>取消</button></div></div>}
  {message ? <p role={failed ? 'alert' : 'status'} className={'feedback action-toast' + (failed ? ' error' : '')}>{message}</p> : busy && <p role="status" className="feedback action-toast action-toast-delayed">{saving ? '正在保存…' : '正在读取相邻记录…'}</p>}
- <section className="wheel-schedules" aria-busy={calendarEvents.isFetching} aria-labelledby="wheel-schedules-title"><header><h2 id="wheel-schedules-title">{scheduleDay === localDate(new Date(now)) ? '今日日程' : '当日日程'}</h2><Button disabled={!writable || scheduleLocked} onClick={() => createPlanned()}>+ 添加日程</Button></header>
+ <section className="wheel-schedules" aria-busy={calendarEvents.isFetching} aria-labelledby="wheel-schedules-title"><header><h2 id="wheel-schedules-title">{scheduleDay === localDate(new Date(now)) ? '今日日程' : '当日日程'}</h2><button type="button" disabled={!writable || scheduleLocked} onClick={() => createPlanned()}>+ 添加日程</button></header>
  {calendarEvents.isPending && !calendarEvents.data ? <p className="schedule-empty" role="status">正在读取日程…</p> : todayList.length === 0 ? <p className="schedule-empty">{calendarEvents.error ? '日程暂时无法显示，请重试。' : '当天还没有日程。'}</p> : <ul className="wheel-schedule-list">{todayList.map(item => <li key={occurrenceKey(item)}><button disabled={scheduleLocked} onClick={() => openPlanned(item)}><i className="schedule-color-bar" style={{ background: item.color }}/><span><time>{scheduleTime(item)}</time><strong>{item.title}</strong><small>{item.calendar_name}{item.read_only && ' · 只读'}</small></span><ChevronRight size={16}/></button></li>)}</ul>}
  </section></div></div>
  <DailyStatsCard day={displayDay} now={now} records={data.records} categories={categories.data} anchor={data.first_record_start_at}/>

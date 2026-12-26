@@ -297,4 +297,25 @@ check('SVG movable red line drag, clamp, reset to now, cancel and keyboard adjus
   assert.equal(h.render().find(n=>n.props?.className?.includes('red-line-handle')),undefined);
  }finally{delete globalThis.wheelHooks;if(previous===undefined)delete process.env.TZ;else process.env.TZ=previous;}
 });
+check('Dashboard renders a hollow activity dial with 10-minute ticks, total and independent planned arcs',()=>{
+ const previous=process.env.TZ;process.env.TZ='UTC';
+ try {
+  const h=wheelHarness();h.props.dashboard=true;h.props.totalMs=2*3600000+15*60000;
+  const nodes=h.render();
+  assert.ok(nodes.find(n=>n.props?.className==='dashboard-wheel-track'));
+  const actual=nodes.filter(n=>n.props?.['data-wheel-record']);
+  assert.equal(actual.length,2);
+  assert.match(actual[0].props.d,/A169 169.*A108 108/);
+  assert.equal(actual[0].props.fillRule,'evenodd');
+  assert.equal(nodes.filter(n=>n.props?.className==='major-tick').length,24);
+  assert.equal(nodes.filter(n=>n.props?.className==='minor-tick').length,120);
+  assert.equal(nodes.filter(n=>n.props?.className==='wheel-hour').length,24);
+  assert.equal(nodes.find(n=>n.props?.className==='dashboard-wheel-summary').props['aria-label'],'当天已记录 2 小时 15 分');
+  assert.ok(nodes.find(n=>n.props?.className==='dashboard-now-label'));
+  assert.ok(nodes.find(n=>n.props?.className==='planned-ring-arc').props.d.includes('A'));
+  actual[0].props.onClick();assert.equal(h.selected[0].record.id,'left');
+  h.props.plannedOccurrences=[];
+  assert.ok(h.render().find(n=>n.props?.className==='planned-ring-background dashboard-empty-planned'));
+ }finally{delete globalThis.wheelHooks;if(previous===undefined)delete process.env.TZ;else process.env.TZ=previous;}
+});
 console.log(`TimeWheel outer ring passed: ${checks} geometry, visibility, highlight, comparison and SVG interaction checks.`);
