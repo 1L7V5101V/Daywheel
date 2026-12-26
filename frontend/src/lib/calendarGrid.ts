@@ -1,7 +1,7 @@
 import type { CalendarOccurrence } from '../api/calendar';
 import { monthRange, shiftDate, shiftMonth, validDate } from './calendar';
 import { weekBounds } from './calendarEvents';
-import { toWholeSecondIso } from './timewheel';
+import { localDate, toWholeSecondIso } from './timewheel';
 
 export type CalendarView = 'day' | 'week' | 'month';
 
@@ -37,7 +37,11 @@ export function occurrenceKey(item: Pick<CalendarOccurrence, 'event_id' | 'occur
 }
 
 const zoneFormatters = new Map<string, Intl.DateTimeFormat>();
-function zoneParts(timestamp: number, timeZone: string) {
+function zoneParts(timestamp: number, timeZone?: string) {
+ if (timeZone === undefined) {
+  const date = new Date(timestamp);
+  return { day: localDate(date), min: date.getHours() * 60 + date.getMinutes(), second: date.getSeconds() };
+ }
  let formatter = zoneFormatters.get(timeZone);
  if (!formatter) {
   formatter = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
@@ -68,15 +72,25 @@ function wallTime(day: string, minutes: number, offset?: string, timeZone?: stri
  return candidates.filter(candidate => wallStamp(candidate) > desired).sort((a, b) => wallStamp(a) - wallStamp(b))[0] ?? Math.max(...candidates);
 }
 
+// The wheel clips a whole day's events in succession. Only retain explicit
+// zone boundaries so a device time-zone change takes effect immediately.
+let lastBounds: { day: string; zone: string; start: number; end: number } | undefined;
+function dayBounds(day: string, zone?: string) {
+ if (zone === undefined) return { start: Date.parse(day + 'T00:00:00'), end: Date.parse(day + 'T24:00:00') };
+ if (lastBounds?.day !== day || lastBounds.zone !== zone) {
+  lastBounds = { day, zone, start: wallTime(day, 0, undefined, zone), end: wallTime(day, 1440, undefined, zone) };
+ }
+ return lastBounds;
+}
+
 export function clipTimedOccurrenceToDay(item: CalendarOccurrence, day: string, timeZone?: string): { startMin: number; endMin: number; startsBeforeDay: boolean; endsAfterDay: boolean } | null {
  if (!validDate(day)) throw new RangeError('无效的日期');
  if (item.is_all_day || !item.start_at || !item.end_at || (item.display_from_date && day < item.display_from_date)) return null;
- const zone = timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
  const start = Math.max(Date.parse(item.start_at), item.display_from_at ? Date.parse(item.display_from_at) : -Infinity);
- const end = Date.parse(item.end_at), dayStart = wallTime(day, 0, undefined, zone), dayEnd = wallTime(day, 1440, undefined, zone);
+ const end = Date.parse(item.end_at), { start: dayStart, end: dayEnd } = dayBounds(day, timeZone);
  if (!(end > start) || end <= dayStart || start >= dayEnd) return null;
  const from = Math.max(start, dayStart), to = Math.min(end, dayEnd);
- const a = zoneParts(from, zone), b = zoneParts(to, zone);
+ const a = zoneParts(from, timeZone), b = zoneParts(to, timeZone);
  const startMin = a.min + a.second / 60;
  let endMin = to === dayEnd ? 1440 : b.min + b.second / 60;
  // A fall-back transition can put the end's wall clock before the start's.

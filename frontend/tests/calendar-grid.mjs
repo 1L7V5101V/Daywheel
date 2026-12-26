@@ -108,7 +108,26 @@ check('IANA timezone rescheduling resolves DST gaps/folds and midnight independe
   const day = viewRangeBounds('day','2026-03-08'); assert.equal((Date.parse(day.toUtc)-Date.parse(day.fromUtc))/3600000,23);
  } finally { if(previous === undefined) delete process.env.TZ; else process.env.TZ=previous; }
 });
-const chipUrl = moduleUrl((await read('../src/features/calendar/CalendarEventChip.tsx')).replace("'lucide-react'",JSON.stringify(import.meta.resolve('lucide-react'))));
+const chipUrl = moduleUrl((await read('../src/features/calendar/CalendarEventChip.tsx')).replace("'lucide-react'",JSON.stringify(import.meta.resolve('lucide-react'))).replace("'../../lib/timewheel'",JSON.stringify(timeUrl)));
+const {eventTime} = await import(chipUrl);
+const {groupOccurrencesByDay} = await import(eventsUrl);
+check('Local clipping, grouping and labels track device zone changes and DST', () => {
+ const previous = process.env.TZ;
+ try {
+  for (const [zone, day, start_at, end_at, label] of [
+   ['America/New_York','2026-03-08','2026-03-08T06:30:00Z','2026-03-08T07:30:00Z','01:30–03:30'],
+   ['America/New_York','2026-11-01','2026-11-01T05:45:00Z','2026-11-01T06:15:00Z','01:45–01:15'],
+   ['Asia/Hong_Kong','2026-11-01','2026-11-01T15:30:00Z','2026-11-01T16:00:00Z','23:30–00:00'],
+   ['UTC','2026-11-01','2026-11-01T15:30:00Z','2026-11-01T16:00:00Z','15:30–16:00'],
+  ]) {
+   process.env.TZ = zone;
+   const event = {...item, start_at, end_at}, days = [day, shiftAnchor('day', day, 1)];
+   assert.equal(eventTime(event), label);
+   assert.deepEqual(groupOccurrencesByDay([event], days), groupOccurrencesByDay([event], days, zone));
+   for (const date of days) assert.deepEqual(clipTimedOccurrenceToDay(event, date), clipTimedOccurrenceToDay(event, date, zone));
+  }
+ } finally { if (previous === undefined) delete process.env.TZ; else process.env.TZ = previous; }
+});
 const monthUrl = moduleUrl((await read('../src/features/calendar/MonthGridView.tsx')).replace("'../../lib/calendarEvents'",JSON.stringify(eventsUrl)).replace("'../../lib/calendarGrid'",JSON.stringify(gridUrl)).replace("'../../lib/timewheel'",JSON.stringify(timeUrl)).replace("'./CalendarEventChip'",JSON.stringify(chipUrl)));
 const {default:MonthGridView} = await import(monthUrl);
 check('Month chip contracts: all-day first, overflow, isolated event click and week navigation', () => {
@@ -132,6 +151,11 @@ check('Month chip contracts: all-day first, overflow, isolated event click and w
 // This is an event contract test; native browser capture/scroll remains a browser check.
 const hooksUrl = moduleUrl(`
 export function useRef(initial) { const h=globalThis.calendarHooks,i=h.index++; return h.values[i] ??= {current:initial}; }
+export function useMemo(compute,deps) {
+ const h=globalThis.calendarHooks,i=h.index++,cached=h.values[i];
+ if(!cached||deps.some((dep,j)=>!Object.is(dep,cached.deps[j])))h.values[i]={deps,value:compute()};
+ return h.values[i].value;
+}
 export function useState(initial) { const h=globalThis.calendarHooks,i=h.index++; if(!(i in h.values))h.values[i]=typeof initial==='function'?initial():initial; return [h.values[i],value=>{h.values[i]=typeof value==='function'?value(h.values[i]):value;}]; }
 export function useEffect() {}
 `);
@@ -150,6 +174,50 @@ function gridHarness() {
  const bodies=nodes.filter(node=>node.props?.className==='calendar-event-body');
  return {created,opened,dropped,props,grid,columns,bodies,nodes,render,pointer,captures};
 }
+check('Keyboard targets stay mounted during a drag and update when the date or permissions change',()=>{
+ const previous=process.env.TZ;process.env.TZ='UTC';
+ try {
+  const h=gridHarness(), slots=nodes=>nodes.filter(node=>node.props?.className==='calendar-slot');
+  const initial=slots(h.nodes);
+  assert.equal(initial.length,96);
+  assert.equal(initial[18].props.tabIndex,0);
+  h.bodies[0].props.onPointerDown(h.pointer(75));
+  h.grid.props.onPointerMove(h.pointer(135,1));
+  assert.equal(slots(h.render())[18],initial[18]);
+  h.grid.props.onPointerCancel(h.pointer(135,1));
+  let focused;
+  initial[18].props.onKeyDown({key:'ArrowDown',preventDefault(){},currentTarget:{parentElement:{querySelectorAll:()=>initial.map((_,i)=>({focus(){focused=i;}}))}}});
+  assert.equal(focused,19);
+  initial[19].props.onClick({detail:0});
+  assert.equal(h.created[0].start_at,'2026-11-23T09:30:00Z');
+  h.props.days=['2026-11-25'];
+  slots(h.render())[47].props.onClick({detail:0});
+  assert.equal(h.created[1].end_at,'2026-11-26T00:00:00Z');
+  h.props.canCreate=false;
+  const locked=slots(h.render())[18];
+  assert.equal(locked.props.disabled,true);
+  locked.props.onClick({detail:0});
+  assert.equal(h.created.length,2);
+ } finally {delete globalThis.calendarHooks;if(previous===undefined)delete process.env.TZ;else process.env.TZ=previous;}
+});
+check('Time-grid previews only change on a new snapped slot and include cross-column movement',()=>{
+ const previous=process.env.TZ;process.env.TZ='UTC';
+ try {
+  const h=gridHarness(), grid=h.grid.props;
+  for (const target of [h.columns[0],h.bodies[0],h.nodes.find(node=>node.props?.className==='calendar-resize')]) {
+   target.props.onPointerDown(h.pointer(75));
+   grid.onPointerMove(h.pointer(135));
+   const before=globalThis.calendarHooks.values.slice();
+   for (const minute of [136,137,140]) grid.onPointerMove(h.pointer(minute));
+   globalThis.calendarHooks.values.forEach((value,i)=>assert.equal(value,before[i]));
+   grid.onPointerMove(h.pointer(140,1));
+   grid.onPointerUp(h.pointer(140,1));
+  }
+  assert.equal(h.created[0].end_at,'2026-11-23T02:15:00Z');
+  assert.equal(h.dropped[0].patch.start_at,'2026-11-24T02:00:00Z');
+  assert.equal(h.dropped[1].patch.end_at,'2026-11-24T02:15:00Z');
+ } finally {delete globalThis.calendarHooks;if(previous===undefined)delete process.env.TZ;else process.env.TZ=previous;}
+});
 check('Time-grid event contracts: blank click, live 15m selection, reverse selection and cancellation',()=>{
  const previous=process.env.TZ;process.env.TZ='UTC';
  try {

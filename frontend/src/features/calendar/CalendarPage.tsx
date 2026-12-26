@@ -1,5 +1,5 @@
 import Button from '../../components/shared/Button';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { calendarApi, calendarFailure } from '../../api/calendar';
@@ -26,7 +26,8 @@ function calendarPeriod(view: CalendarView, date: string, days: string[]): strin
 export default function CalendarPage() {
  const [search, setSearch] = useSearchParams();
  const { view, date } = parseCalendarView(search.toString(), localDate());
- const range = viewRangeBounds(view, date), tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+ const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+ const range = useMemo(() => viewRangeBounds(view, date), [view, date, tz]);
  const [busy, setBusy] = useState(false), busyRef = useRef(false), [failure, setFailure] = useState('');
  const [pendingSource, setPendingSource] = useState<{ id: string; selected: boolean }>();
  const timeGridScroll = useRef<number | null>(null);
@@ -34,7 +35,8 @@ export default function CalendarPage() {
  const events = useQuery({ queryKey: ['calendar', 'events', range.fromUtc, range.toUtc, tz], queryFn: () => calendarApi.events({ from: range.fromUtc, to: range.toUtc, tz }), placeholderData: keepPreviousData });
  const eventEditor = useCalendarEventEditor({ sources: sources.data ?? [], disabled: busy });
  const writable = eventEditor.canCreate, locked = busy || eventEditor.locked;
- const occurrences = eventEditor.preview(events.data?.occurrences ?? []).filter(item => pendingSource?.selected !== false || item.calendar_id !== pendingSource.id);
+ const visible = eventEditor.preview(events.data?.occurrences ?? []);
+ const occurrences = pendingSource?.selected === false ? visible.filter(item => item.calendar_id !== pendingSource.id) : visible;
  function navigate(nextView: CalendarView, nextDate: string) {
   const params = new URLSearchParams(search); params.set('view', nextView); params.set('date', nextDate); setSearch(params);
  }

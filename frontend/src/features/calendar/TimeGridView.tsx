@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { Repeat } from 'lucide-react';
 import type { CalendarEventUpdateInput, CalendarOccurrence } from '../../api/calendar';
 import { shiftDate } from '../../lib/calendar';
@@ -12,7 +12,7 @@ export const HOUR_HEIGHT = 56;
 export const TOUCH_LONG_PRESS_MS = 350;
 const TOUCH_CANCEL_PX = 8;
 type RangePatch = Pick<CalendarEventUpdateInput, 'start_at' | 'end_at'>;
-type Gesture = { kind: 'select' | 'move' | 'resize'; day: string; minute: number; x: number; y: number; moved: boolean; pointerId: number; touch: boolean; armed: boolean; timer?: ReturnType<typeof setTimeout>; item?: CalendarOccurrence; patch?: RangePatch };
+type Gesture = { kind: 'select' | 'move' | 'resize'; day: string; minute: number; x: number; y: number; moved: boolean; pointerId: number; touch: boolean; armed: boolean; timer?: ReturnType<typeof setTimeout>; item?: CalendarOccurrence; patch?: RangePatch; lastSlot?: { day: string; minute: number } };
 type Selection = { day: string; start: number; end: number };
 const minuteLabel = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(Math.floor(min % 60)).padStart(2, '0')}`;
 const selectionBounds = (a: number, b: number) => ({ start: Math.min(a, b), end: Math.min(1440, Math.max(Math.min(a, b) + 15, a, b)) });
@@ -29,15 +29,25 @@ export default function TimeGridView({ days, occurrences, disabled, canCreate, o
  const [preview, setPreview] = useState<{ key: string; patch: RangePatch } | null>(null);
  const [touchDragging, setTouchDragging] = useState(false);
  const today = localDate(now), todayVisible = days.includes(today);
- const timezoneLabel = new Intl.DateTimeFormat('en', { timeZoneName: 'shortOffset' }).formatToParts(now).find(part => part.type === 'timeZoneName')?.value;
+ const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+ const timezoneLabel = useMemo(() => new Intl.DateTimeFormat('en', { timeZone, timeZoneName: 'shortOffset' }).formatToParts(now).find(part => part.type === 'timeZoneName')?.value, [now, timeZone]);
  useEffect(() => { const timer = window.setInterval(() => setNow(new Date()), 30000); return () => window.clearInterval(timer); }, []);
  useEffect(() => () => { if (gesture.current?.timer !== undefined) clearTimeout(gesture.current.timer); }, []);
  useEffect(() => {
   if (scroll.current) scroll.current.scrollTop = scrollPosition?.current ?? (todayVisible ? Math.max(0, new Date().getHours() - 2) : 7.5) * HOUR_HEIGHT;
   // Initial mount only; date navigation retains the user's scroll position.
  }, []);
- const visible = occurrences.map(item => preview?.key === occurrenceKey(item) ? { ...item, ...preview.patch } : item);
- const groups = groupOccurrencesByDay(visible, days);
+ const layout = useMemo(() => {
+  const visible = preview ? occurrences.map(item => preview.key === occurrenceKey(item) ? { ...item, ...preview.patch } : item) : occurrences;
+  const groups = groupOccurrencesByDay(visible, days);
+  return days.map(day => {
+   const segments = groups[day].flatMap(item => {
+    const clip = clipTimedOccurrenceToDay(item, day);
+    return clip ? [{ ...clip, key: occurrenceKey(item), occurrence: item, time: eventTime(item) }] : [];
+   });
+   return { day, allDay: groups[day].filter(item => item.is_all_day), timed: layoutDaySegments(segments) };
+  });
+ }, [days, occurrences, preview, timeZone]);
  function position(event: PointerEvent, fallbackDay: string) {
   const columns = [...(grid.current?.querySelectorAll<HTMLElement>('.calendar-time-column') ?? [])];
   const column = columns.find(column => { const rect = column.getBoundingClientRect(); return event.clientX >= rect.left && event.clientX < rect.right; }) ?? columns.find(column => column.dataset.day === fallbackDay)!;
@@ -88,22 +98,24 @@ export default function TimeGridView({ days, occurrences, disabled, canCreate, o
   if (Math.hypot(event.clientX - active.x, event.clientY - active.y) > 4) active.moved = true;
   if (!active.moved) return;
   const point = position(event, active.day);
+  const slotDay = active.kind === 'select' ? active.day : point.day;
+  const minute = snapMinutes(point.minute);
+  if (active.lastSlot?.day === slotDay && active.lastSlot.minute === minute) return;
+  active.lastSlot = { day: slotDay, minute };
   if (active.kind === 'select') {
-   const a = Math.min(1425, snapMinutes(active.minute)), b = snapMinutes(point.minute);
-   setSelection({ day: active.day, ...selectionBounds(a, b) }); return;
+   setSelection({ day: active.day, ...selectionBounds(Math.min(1425, snapMinutes(active.minute)), minute) }); return;
   }
   const item = active.item!;
   if (!item.start_at || !item.end_at) return;
   if (active.kind === 'move') {
    const original = new Date(item.start_at), originalDay = localDate(original);
    const dayDelta = Math.round((Date.parse(point.day) - Date.parse(active.day)) / 86400000);
-   const total = original.getHours() * 60 + original.getMinutes() + dayDelta * 1440 + snapMinutes(point.minute) - snapMinutes(active.minute);
+   const total = original.getHours() * 60 + original.getMinutes() + dayDelta * 1440 + minute - snapMinutes(active.minute);
    const day = shiftDate(originalDay, Math.floor(total / 1440)), startMin = ((total % 1440) + 1440) % 1440;
    const start = computeRescheduledRange({ targetDay: day, startMin, endMin: startMin + 15 }).start_at;
    active.patch = { start_at: start, end_at: toWholeSecondIso(Date.parse(start) + Date.parse(item.end_at) - Date.parse(item.start_at)) };
   } else {
-   const min = snapMinutes(point.minute);
-   const range = computeRescheduledRange({ targetDay: min === 0 ? shiftDate(point.day, -1) : point.day, startMin: Math.max(0, min - 15), endMin: min === 0 ? 1440 : min });
+   const range = computeRescheduledRange({ targetDay: minute === 0 ? shiftDate(point.day, -1) : point.day, startMin: Math.max(0, minute - 15), endMin: minute === 0 ? 1440 : minute });
    active.patch = { start_at: item.start_at, end_at: toWholeSecondIso(Math.max(Date.parse(item.start_at) + 15 * 60000, Date.parse(range.end_at))) };
   }
   setPreview({ key: occurrenceKey(item), patch: active.patch });
@@ -126,37 +138,39 @@ export default function TimeGridView({ days, occurrences, disabled, canCreate, o
    if (active.patch.start_at !== active.item!.start_at || active.patch.end_at !== active.item!.end_at) onReschedule(active.item!, active.patch);
   } else if (!active.moved) onOpen(active.item!);
  }
- function keyboardSlot(day: string, minute: number) { if (!disabled && canCreate) createSelection(day, minute, Math.min(1440, minute + 60)); }
+ // The 48 keyboard targets per day stay fixed while the drag preview moves.
+ const slots = useMemo(() => days.map(day => (
+  <div className="calendar-slot-buttons">{Array.from({ length: 48 }, (_, index) => <button type="button" key={index} tabIndex={index === 18 ? 0 : -1}
+   disabled={disabled || !canCreate} className="calendar-slot" style={{ top: index * HOUR_HEIGHT / 2 }} aria-label={`${day} ${minuteLabel(index * 30)} 新建日程`}
+   onClick={event => { if (event.detail === 0 && !disabled && canCreate) createSelection(day, index * 30, Math.min(1440, index * 30 + 60)); }} onKeyDown={event => {
+    const direction = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
+    if (direction) { event.preventDefault(); const buttons = event.currentTarget.parentElement!.querySelectorAll<HTMLButtonElement>('button'); buttons[Math.max(0, Math.min(47, index + direction))].focus(); }
+   }}/>)}</div>
+ )), [days, disabled, canCreate, onCreate]);
  return <div className={`calendar-grid-scroll${days.length === 1 ? ' is-day-view' : ''}`} ref={scroll} onScroll={event => { if (scrollPosition) scrollPosition.current = event.currentTarget.scrollTop; }}>
   <div className={touchDragging ? 'calendar-time-grid is-touch-dragging' : 'calendar-time-grid'} style={{ '--day-count': days.length } as CSSProperties} ref={grid}
    onPointerMove={move} onPointerUp={event => finish(event)} onPointerCancel={event => finish(event, true)}
    onLostPointerCapture={event => { if (gesture.current) finish(event, true); }}
    onKeyDown={event => { if (event.key === 'Escape') { clearGesture(); setSelection(null); setPreview(null); } }}>
-   <div className="calendar-time-head"><div className="calendar-hour-corner" title={Intl.DateTimeFormat().resolvedOptions().timeZone}>{timezoneLabel}</div>{days.map(day => <div key={day} className={`calendar-column-heading${day === today ? ' is-today' : ''}`}>
+   <div className="calendar-time-head"><div className="calendar-hour-corner" title={timeZone}>{timezoneLabel}</div>{days.map(day => <div key={day} className={`calendar-column-heading${day === today ? ' is-today' : ''}`}>
     <span>周{'日一二三四五六'[new Date(day + 'T12:00:00Z').getUTCDay()]}</span><time dateTime={day} className="calendar-date-number" aria-current={day === today ? 'date' : undefined}>{Number(day.slice(8))}</time><small>{day.slice(5, 7)} 月</small>
    </div>)}</div>
-   <div className="calendar-all-day"><span className="calendar-hour-corner">全天</span>{days.map(day => <div className={`calendar-all-day-cell${day === today ? ' is-today' : ''}`} key={day}>
+   <div className="calendar-all-day"><span className="calendar-hour-corner">全天</span>{layout.map(({ day, allDay }) => <div className={`calendar-all-day-cell${day === today ? ' is-today' : ''}`} key={day}>
     <button className="calendar-all-day-blank" aria-label={`在 ${day} 新建全天日程`} disabled={disabled || !canCreate} onClick={() => onCreate({ is_all_day: true, start_date: day, end_date: day })}/>
-    {groups[day].filter(item => item.is_all_day).map(item => <CalendarEventChip key={occurrenceKey(item)} item={item} onOpen={onOpen} disabled={disabled}/>)}
+    {allDay.map(item => <CalendarEventChip key={occurrenceKey(item)} item={item} onOpen={onOpen} disabled={disabled}/>)}
    </div>)}</div>
    <div className="calendar-time-body"><div className="calendar-hour-column" aria-hidden="true">{Array.from({ length: 24 }, (_, hour) => <time key={hour} style={{ top: hour * HOUR_HEIGHT }}>{String(hour).padStart(2, '0')}:00</time>)}<time className="calendar-end-tick">24:00</time></div>
-    {days.map(day => {
-     const segments = groups[day].flatMap(item => { const clip = clipTimedOccurrenceToDay(item, day); return clip ? [{ ...clip, key: occurrenceKey(item), occurrence: item }] : []; });
+    {layout.map(({ day, timed }, dayIndex) => {
      return <div key={day} data-day={day} className={`calendar-time-column${day === today ? ' is-today' : ''}`} onPointerDown={event => begin(event, day)}>
-      <div className="calendar-slot-buttons">{Array.from({ length: 48 }, (_, index) => <button type="button" key={index} tabIndex={index === 18 ? 0 : -1}
-       disabled={disabled || !canCreate} className="calendar-slot" style={{ top: index * HOUR_HEIGHT / 2 }} aria-label={`${day} ${minuteLabel(index * 30)} 新建日程`}
-       onClick={event => { if (event.detail === 0) keyboardSlot(day, index * 30); }} onKeyDown={event => {
-        const direction = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
-        if (direction) { event.preventDefault(); const buttons = event.currentTarget.parentElement!.querySelectorAll<HTMLButtonElement>('button'); buttons[Math.max(0, Math.min(47, index + direction))].focus(); }
-       }}/>)}</div>
-      {layoutDaySegments(segments).map(({ item: segment, colIndex, colCount }) => {
+      {slots[dayIndex]}
+      {timed.map(({ item: segment, colIndex, colCount }) => {
        const item = segment.occurrence;
        return <div key={segment.key} className={`calendar-timed-event${item.read_only ? ' is-read-only' : ''}`} style={{ ...eventStyle(item.color), top: segment.startMin / 60 * HOUR_HEIGHT, height: Math.max(14, (segment.endMin - segment.startMin) / 60 * HOUR_HEIGHT), left: `calc(${colIndex / colCount * 100}% + 3px)`, width: `calc(${100 / colCount}% - 6px)` }}>
         <button type="button" disabled={disabled} className="calendar-event-body" onPointerDown={event => { if (item.read_only) event.stopPropagation(); else begin(event, day, item); }}
          onClick={event => { event.stopPropagation(); if (event.detail === 0 || item.read_only) onOpen(item); }}
-         aria-label={`${item.title}，${eventTime(item)}${item.read_only ? '，只读' : '，点击编辑或拖动改期'}`}>
+         aria-label={`${item.title}，${segment.time}${item.read_only ? '，只读' : '，点击编辑或拖动改期'}`}>
          <strong>{segment.startsBeforeDay && <span aria-label="从前一天延续">‹ </span>}{item.title}{segment.endsAfterDay && <span aria-label="延续到下一天"> ›</span>}</strong>
-         <span className="font-mono-time">{eventTime(item)}</span><span className="calendar-event-meta">{item.is_recurring && <Repeat size={12} aria-label="重复日程"/>}{item.read_only && <small>只读</small>}</span>
+         <span className="font-mono-time">{segment.time}</span><span className="calendar-event-meta">{item.is_recurring && <Repeat size={12} aria-label="重复日程"/>}{item.read_only && <small>只读</small>}</span>
         </button>
         {!item.read_only && !segment.endsAfterDay && <button type="button" className="calendar-resize" tabIndex={-1} disabled={disabled} aria-label={`拖动调整 ${item.title} 的结束时间`} onPointerDown={event => begin(event, day, item, true)} onClick={event => event.stopPropagation()}/>}
        </div>;
