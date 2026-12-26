@@ -259,6 +259,10 @@ for (const width of [1440, 390]) {
    await editor.getByLabel('日历', { exact: true }).click();
    const menu = page.getByRole('listbox', { name: '日历选项', exact: true });
    await expect(menu).toBeVisible();
+   // The opening transform scales both the popup and its scrollbar inset.
+   await menu.evaluate(element => Promise.allSettled(
+    [element, element.parentElement].flatMap(node => node.getAnimations().map(animation => animation.finished))
+   ));
    const metrics = await menu.evaluate(element => {
     const rect = element.getBoundingClientRect(), shell = element.parentElement.getBoundingClientRect();
     return { scroll: element.scrollHeight > element.clientHeight, inset: shell.right - rect.right, top: shell.top, bottom: shell.bottom, viewport: innerHeight, clipping: getComputedStyle(element.parentElement).overflow };
