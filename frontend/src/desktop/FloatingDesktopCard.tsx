@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type PointerEvent as ReactPointerEvent } from 'react';
 import { Bug, GripHorizontal, GripVertical, Minimize2, MoveUpRight } from 'lucide-react';
 import type { DesktopBridge } from './desktopBridge';
 import { cardReducer, cardVisual, createCardModel, hotzoneRect, isCapsule, nearestEdge, HIDE_DELAY, MAGNET_DISTANCE, DETACH_THRESHOLD, type CardEvent, type CardModel, type Rect } from './floatingCardModel';
 import { createLiquidDockRenderer } from './liquidDockRenderer';
+import { motionAllowed } from '../components/shared/motion';
 import './floating-card.css';
 
 const contains = (rect: Rect, point: { x: number; y: number }) => point.x >= rect.x && point.x <= rect.x + rect.width && point.y >= rect.y && point.y <= rect.y + rect.height;
@@ -49,7 +50,7 @@ export default function FloatingDesktopCard({ bridge, enabled, opacity, faded = 
  const rendered = useRef(visual);
  const springVelocity = useRef({ x: 0, y: 0, width: 0, height: 0, open: 0, radius: 0, liquid: 0, smoothK: 0 });
  const fluidCanvas = useRef<HTMLCanvasElement>(null);
- const fluidRenderer = useRef<ReturnType<typeof createLiquidDockRenderer>>(null);
+ const fluidRenderer = useRef<ReturnType<typeof createLiquidDockRenderer> | undefined>(undefined);
  const [webglActive, setWebglActive] = useState(false);
  const [nativeReady, setNativeReady] = useState(!bridge.isNative);
  const [backdropUrl, setBackdropUrl] = useState('');
@@ -83,7 +84,6 @@ export default function FloatingDesktopCard({ bridge, enabled, opacity, faded = 
  const content = useRef<HTMLDivElement>(null);
  const pointer = useRef({ x: -1, y: -1 });
  const frame = useRef(0);
- const reduced = useRef(false);
 
  useEffect(() => {
   // A passthrough window may not receive the first DOM pointerenter until the
@@ -134,7 +134,7 @@ export default function FloatingDesktopCard({ bridge, enabled, opacity, faded = 
   const animate = (now: number) => {
    // Direct manipulation follows the pointer; release and docking settle with a damped spring.
    const elasticDetach = !!model.drag && model.drag.initialState.startsWith('DOCKED') && model.drag.state === 'FLOATING';
-   const immediate = reduced.current || (!!model.drag && !isCapsule(model) && !elasticDetach);
+   const immediate = !motionAllowed() || (!!model.drag && !isCapsule(model) && !elasticDetach);
    const dt = Math.min(48, now - last) / 1000;
    last = now;
    const prev = rendered.current;
@@ -269,19 +269,31 @@ export default function FloatingDesktopCard({ bridge, enabled, opacity, faded = 
  const tint = 'color-mix(in srgb, var(--text) ' + capsuleAlpha * 100 + '%, var(--bg))';
  const separation = model.edge ? nearestEdge(visual, model.viewport, model.edge).distances[model.edge] : Infinity;
  const bridgeSpan = separation < visual.smoothK / 2 ? Math.max(0, separation) + visual.smoothK / 3 : 0;
+ // The floating window needs no full-screen GPU buffer. Start it on demand
+ // during an idle frame, with the existing SVG handling the first drag.
+ const needsFluid = !!model.drag || liquid > .001;
  useEffect(() => {
-  const renderer = fluidCanvas.current ? createLiquidDockRenderer(fluidCanvas.current) : null;
-  fluidRenderer.current = renderer;
-  setWebglActive(!!renderer);
-  return () => { renderer?.dispose(); fluidRenderer.current = null; };
- }, []);
- useEffect(() => {
+  if (!needsFluid || fluidRenderer.current !== undefined) return;
+  const start = () => {
+   if (!fluidCanvas.current) return;
+   fluidRenderer.current = createLiquidDockRenderer(fluidCanvas.current);
+   setWebglActive(!!fluidRenderer.current);
+  };
+  if (typeof requestIdleCallback === 'function') {
+   const id = requestIdleCallback(start);
+   return () => cancelIdleCallback(id);
+  }
+  const timer = setTimeout(start, 0);
+  return () => clearTimeout(timer);
+ }, [needsFluid]);
+ useEffect(() => () => { fluidRenderer.current?.dispose(); fluidRenderer.current = undefined; }, []);
+ useLayoutEffect(() => {
   const renderer = fluidRenderer.current;
-  if (!renderer) return;
+  if (!renderer || liquid <= .001) return;
   renderer.render(visual, model.viewport, liquid, radius, visual.smoothK, capsuleAlpha);
  }, [visual, model.viewport, liquid, radius, capsuleAlpha, webglActive]);
  return <div className="floating-desktop" data-card-state={model.state} data-card-edge={model.edge ?? 'none'} data-card-dragging={!!model.drag} style={{ visibility: nativeReady ? 'visible' : 'hidden' }}>
-  <canvas ref={fluidCanvas} className="card-fluid-layer card-sdf-canvas" aria-hidden="true" style={{ opacity: faded ? .08 : 1, visibility: webglActive ? 'visible' : 'hidden' }}/>
+  <canvas ref={fluidCanvas} className="card-fluid-layer card-sdf-canvas" aria-hidden="true" style={{ opacity: faded ? .08 : 1, visibility: webglActive && liquid > .001 ? 'visible' : 'hidden' }}/>
   {!webglActive && liquid > .001 && <svg className="card-fluid-layer" width={model.viewport.width} height={model.viewport.height} aria-hidden="true" style={{ opacity: liquid * (faded ? .08 : 1), fill: tint }}>
    <defs><filter id="gooey-edge" x="-25%" y="-25%" width="150%" height="150%" colorInterpolationFilters="sRGB">
     <feGaussianBlur stdDeviation="3" result="blur"/>
