@@ -53,7 +53,7 @@ html.dark .date-picker-days [aria-pressed=true]{color:#102344}
  display:flex; align-items:center; position:relative; height:210px; isolation:isolate;
  font-variant-numeric:tabular-nums; font-size:17px; user-select:none; -webkit-user-select:none;
 }
-.date-reel::before { content:""; position:absolute; inset-inline:0; height:36px; border-radius:10px; background:var(--track) }
+.date-reel::before { content:""; position:absolute; inset-inline:0; height:36px; border-radius:10px; background:color-mix(in srgb,var(--accent) 7%,transparent); pointer-events:none }
 .date-reel [data-reel] {
  flex:1; display:block; height:100%; min-width:0; overflow:hidden; position:relative;
  touch-action:none; cursor:grab; border-radius:10px; mask-image:linear-gradient(transparent,#000 22% 78%,transparent);
@@ -90,3 +90,18 @@ html.dark .date-picker-days [aria-pressed=true]{color:#102344}
 }
 .clock-shortcuts button:hover:not(:disabled) { background:var(--hover) }
 .clock-shortcuts button:disabled { opacity:.35 }
+
+/* Keep the underlying form from showing through the scrolling digits. */
+.date-popover[data-nested] {
+ background:color-mix(in srgb,var(--surface) 91%,transparent);
+ backdrop-filter:blur(22px) saturate(125%);
+}
+.date-popover .date-popover-scroll {
+ overflow-x:hidden;
+ max-height:calc(100dvh - 36px);
+}
+.date-popover .reel-heading {
+ flex-wrap:wrap;
+ gap:4px;
+}
+.date-popover .reel-heading span { font-size:13px }

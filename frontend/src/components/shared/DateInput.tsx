@@ -176,14 +176,14 @@ export default function DateInput({ type = 'date', className = '', onChange, onK
    aria-label={'修改时间 ' + (value.slice(11) || '未设置')} aria-haspopup="dialog" aria-controls={id} aria-expanded={open && reel === 'time'}
    onClick={() => show(true)}><Clock3 size={14}/>{value.slice(11) || '时间'}</button>}
   <button type="button" ref={calendarButton} className="date-field-trigger" disabled={props.disabled} aria-label={type === 'time' ? '打开时间选择器' : type === 'month' ? '打开月份选择器' : '打开日期选择器'} aria-haspopup="dialog" aria-expanded={open} aria-controls={id} onClick={() => open ? close() : show()}>{type === 'time' ? <Clock3 size={17}/> : <CalendarDays size={17}/>}</button>
-  {popoverHost && createPortal(<div id={id} ref={panel} popover="auto" role="dialog" aria-label={title} data-glass-host="" className="date-popover" onClick={event => event.stopPropagation()} onKeyDown={event => {
+  {popoverHost && createPortal(<div id={id} ref={panel} popover="auto" role="dialog" aria-label={title} data-glass-host="" className="date-popover" data-nested={popoverHost instanceof HTMLDialogElement || undefined} onClick={event => event.stopPropagation()} onKeyDown={event => {
    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
    if (event.key === 'Enter' && (event.target as HTMLElement).matches('[role=spinbutton]')) { event.preventDefault(); finishReel(); }
   }}>
-   {present && <><GlassSurface tint={0.65} blur={10.25}/>
+   {present && <>{!(popoverHost instanceof HTMLDialogElement) && <GlassSurface tint={0.65} blur={10.25}/>}
    <div className="date-popover-scroll">
    {reel ? <>
-    <div className="reel-heading">{reel === 'time' && type === 'datetime-local' ? <>修改时间<span>{activeDay}</span></> : title}</div>
+    <div className="reel-heading">{reel === 'time' && type === 'datetime-local' ? <>修改时间<span>{activeDay} {clock}</span></> : title}</div>
     <DateReel type={reel} value={reel === 'time' ? clock : draft} min={reel === 'time' ? timeMin : full(minimum)} max={reel === 'time' ? timeMax : full(maximum)} seconds={seconds} onChange={next => reel === 'time' ? changeClock(next) : setDraft(bounded(next))}/>
     {reel === 'time' && <div className="clock-shortcuts" role="group" aria-label="微调分钟">
      {[-15, -5, 5, 15].map(delta => {
