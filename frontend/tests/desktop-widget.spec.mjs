@@ -222,6 +222,36 @@ test('web todo undo remains available until its own deadline', async ({ browser 
  } finally { await context.close(); }
 });
 
+test('web journal accepts a new count while an older weekly refresh is delayed', async ({ browser }) => {
+ const { context, page, state, errors } = await fixture(browser);
+ let release;
+ try {
+  state.authenticated = true;
+  await page.goto(origin + '/journal?date=' + day);
+  const increment = page.getByRole('button', { name: /喝水.*点击加一次/ });
+  await expect(increment).toBeEnabled();
+  const gate = new Promise(resolve => { release = resolve; });
+  let reads = 0;
+  await page.route('**/api/v1/journal/entries?*', async route => {
+   if (++reads > 1) return route.fallback();
+   await gate;
+   return route.fulfill({ json: { entries: [{ item_id: 'water', count: 2, entry_date: day }], recorded_dates: [day], server_today: day } });
+  });
+  await increment.click();
+  await expect.poll(() => reads).toBe(1);
+  await expect(increment).toBeEnabled();
+  await increment.click();
+  await expect(increment).toHaveAccessibleName('喝水，3 次，点击加一次');
+  await expect.poll(() => reads).toBe(2);
+  await expect(page.locator('.journal-page')).toHaveAttribute('aria-busy', 'false');
+  const done = page.waitForEvent('requestfinished', request => request.url().includes('/journal/entries?'));
+  release();
+  await done;
+  await expect(increment).toHaveAccessibleName('喝水，3 次，点击加一次');
+  expect(errors).toEqual([]);
+ } finally { release?.(); await context.close(); }
+});
+
 test('manual wheel edits preview while saving and reopen the draft after rejection', async ({ browser }) => {
  const { context, page, login, state } = await fixture(browser);
  let release;

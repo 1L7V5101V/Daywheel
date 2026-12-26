@@ -35,14 +35,23 @@ export default function JournalPage() {
  const today = entries.data?.server_today;
  const displayedEntries = entries.data && !entries.isPlaceholderData && pendingEntry?.week === week[0]
   ? applyJournalEntry(entries.data, pendingEntry.entry) : entries.data;
+ const counts = new Map<string, number>();
+ for (const entry of displayedEntries?.entries ?? []) {
+  if (entry.entry_date === date) counts.set(entry.item_id, entry.count);
+ }
  const writable = canRecord(date, today) && !entries.isPlaceholderData && !entries.error;
  const displayedItems = pendingItems ?? items.data ?? [];
  const active = displayedItems.filter(item => !item.archived_at).sort((a, b) => a.display_order - b.display_order);
  const visible = archived ? displayedItems.filter(item => item.archived_at) : active;
  const refresh = () => queryClient.invalidateQueries({ queryKey: ['journal'] });
- async function save(action: () => Promise<unknown>) {
+ async function save(action: () => Promise<unknown>, mode: 'management' | 'record' = 'management') {
   if (locked.current) return; locked.current = true; setBusy(true); setMessage('');
-  try { await action(); await refresh(); } catch (error) { setMessage('未保存：' + (error instanceof Error ? error.message.replace(/^未保存：/, '') : '请重试')); }
+  try {
+   await action();
+   // Count writes return the authoritative value. Management previews need the refreshed list.
+   if (mode === 'record') void refresh();
+   else await refresh();
+  } catch (error) { setMessage('未保存：' + (error instanceof Error ? error.message.replace(/^未保存：/, '') : '请重试')); }
   finally { locked.current = false; setBusy(false); setPendingEntry(undefined); setPendingItems(undefined); }
  }
  function record(item: JournalItem, clear: boolean) {
@@ -53,9 +62,15 @@ export default function JournalPage() {
    const entry = clear ? { item_id, entry_date, count: 0 as const } : previewJournalEntry(base.entries, item_id, entry_date, new Date().toISOString());
    setPendingEntry({ week: week[0], entry });
    const result = await (clear ? journalApi.clear(item_id, entry_date) : journalApi.increment(item_id, entry_date));
-   queryClient.setQueryData<JournalEntries>(['journal', 'entries', week[0]], previous => previous ? applyJournalEntry(previous, result) : previous);
-   setPendingEntry(undefined);
-  });
+   const queryKey = ['journal', 'entries', week[0]];
+   // The previous count's refresh may still be in flight when this write completes.
+   await queryClient.cancelQueries({ queryKey, exact: true });
+   queryClient.setQueryData<JournalEntries>(queryKey, previous => previous ? applyJournalEntry(previous, result) : previous);
+   if (result.count > 0 && !item.has_entries) {
+    queryClient.setQueryData<JournalItem[]>(['journal', 'items'], previous =>
+     previous?.map(row => row.id === item_id ? { ...row, has_entries: true } : row));
+   }
+  }, 'record');
  }
  function reorder(source: string, target: string) {
   if (source === target || busy) return;
@@ -85,7 +100,7 @@ export default function JournalPage() {
   {items.error && <LoadError error={items.error} retry={() => void items.refetch()}/>}{entries.error && <LoadError error={entries.error} retry={() => void entries.refetch()}/>}
   {((items.isPending && !items.data) || (entries.isPending && !entries.data)) && <p role="status">正在读取身体日志…</p>}
   <div className={'journal-list' + (manage ? ' is-managing' : '')}>{visible.map(item => {
-   const count = displayedEntries?.entries.find(entry => entry.item_id === item.id && entry.entry_date === date)?.count ?? 0;
+   const count = counts.get(item.id) ?? 0;
    return <div className={'journal-item' + (dragging === item.id ? ' dragging' : '')} key={item.id} data-journal-id={item.id}>
     {manage && !archived && <button className="journal-grip" aria-label={'拖动排序 ' + item.name} disabled={busy} title="拖动排序，或按 Alt + 方向键移动" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" onKeyDown={event => { if (!event.altKey || !['ArrowUp', 'ArrowDown'].includes(event.key)) return; event.preventDefault(); const target = active[active.indexOf(item) + (event.key === 'ArrowUp' ? -1 : 1)]; if (target) reorder(item.id, target.id); }} onClick={e => e.stopPropagation()} onPointerDown={e => { if (busy) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); drag.current = { id: item.id, x: e.clientX, y: e.clientY }; }} onPointerMove={e => { if (drag.current && Math.hypot(e.clientX - drag.current.x, e.clientY - drag.current.y) > 6) setDragging(item.id); }} onPointerCancel={() => { drag.current = undefined; setDragging(undefined); }} onPointerUp={e => {
      const start = drag.current; drag.current = undefined; setDragging(undefined);
