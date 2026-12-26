@@ -1,7 +1,8 @@
-import { useRef, useState, useEffect, useLayoutEffect } from 'react';
+import { useRef, useState, useEffect, useLayoutEffect, useMemo } from 'react';
+import { motionAllowed } from './motion';
 import type { ActivityRecord, Categories, Boundary } from '../../api/timewheel';
 import { clock, dayRange, duration, localDate, toWholeSecondIso } from '../../lib/timewheel';
-import { splitDay, wheelLabelPosition, type WheelSegment } from './timewheelGeometry';
+import { splitDay, wheelBoundaries, wheelLabelPosition, type WheelSegment } from './timewheelGeometry';
 import type { CalendarOccurrence } from '../../api/calendar';
 import { snapMinutes } from '../../lib/calendarGrid';
 import { layoutOuterRingTracks, ringArcPath, type OuterRingArc } from './timewheelOuterRing';
@@ -51,7 +52,7 @@ function wheelTextColor(color: string) {
 
 type FillFrame = { element: SVGPathElement; from: number; to: number; targetFrom: number; targetTo: number; frame: number };
 /** Tween actual SVG geometry, including arcs that cross the large-arc boundary. */
-function useWheelFill(svg: React.RefObject<SVGSVGElement | null>, day: string, followingPointer: boolean) {
+function useWheelFill(svg: React.RefObject<SVGSVGElement | null>, day: string, segments: WheelSegment[], followingPointer: boolean) {
     const fills = useRef(new Map<string, FillFrame>());
     const renderedDay = useRef<string | null>(null);
     const finish = (fill: FillFrame) => {
@@ -63,7 +64,7 @@ function useWheelFill(svg: React.RefObject<SVGSVGElement | null>, day: string, f
     useLayoutEffect(() => {
         const sameDay = renderedDay.current === day;
         renderedDay.current = day;
-        const animate = sameDay && !followingPointer && document.visibilityState !== 'hidden';
+        const animate = sameDay && !followingPointer && motionAllowed() && document.visibilityState !== 'hidden';
         const live = new Set<string>();
         const previous = new Map(fills.current);
         svg.current?.querySelectorAll<SVGPathElement>('[data-wheel-record]').forEach(element => {
@@ -76,6 +77,8 @@ function useWheelFill(svg: React.RefObject<SVGSVGElement | null>, day: string, f
                 && fill.targetFrom === a);
             if (old && sameDay && old.targetFrom === a && old.targetTo === b) {
                 const moving = old.element.hasAttribute('data-wheel-filling');
+                // A clock tick or another sector's edit leaves this path intact.
+                if (old.element === element && (!moving || animate)) return;
                 old.element = element;
                 fills.current.set(key, old);
                 if (animate && moving) {
@@ -94,6 +97,7 @@ function useWheelFill(svg: React.RefObject<SVGSVGElement | null>, day: string, f
             element.setAttribute('d', wedge(from, to));
             element.dataset.wheelFilling = '';
             const tick = (at: number) => {
+                if (!motionAllowed()) { finish(fill); return; }
                 const progress = Math.min(1, Math.max(0, (at - started) / 360)), eased = 1 - (1 - progress) ** 3;
                 fill.from = from + (a - from) * eased; fill.to = to + (b - to) * eased;
                 fill.element.setAttribute('d', wedge(fill.from, fill.to));
@@ -104,25 +108,17 @@ function useWheelFill(svg: React.RefObject<SVGSVGElement | null>, day: string, f
         });
         const retained = new Set([...live].map(key => fills.current.get(key)));
         fills.current.forEach((fill, key) => { if (!live.has(key)) { if (!retained.has(fill)) cancelAnimationFrame(fill.frame); fills.current.delete(key); } });
-    });
+    }, [svg, day, segments, followingPointer]);
     useLayoutEffect(() => () => { fills.current.forEach(fill => cancelAnimationFrame(fill.frame)); fills.current.clear(); renderedDay.current = null; }, []);
 }
 export default function TimeWheelSvg({ day, now, records, categories, anchor, disabled, backfill, onBackfillEnd, redLineEnd, redLineMin, onRedLineChange, onSelect, onBoundary, plannedOccurrences, onSelectPlanned, onCreatePlanned }: Props) {
     const svg = useRef<SVGSVGElement>(null);
     const [labelMetrics, setLabelMetrics] = useState<Record<string, { width: number; height: number; dx: number; dy: number }>>({});
-    useLayoutEffect(() => {
-        if (!svg.current) return;
-        let changed = false;
-        const next = { ...labelMetrics };
-        svg.current.querySelectorAll<SVGTextElement>('.wheel-label').forEach(element => {
-            const name = element.textContent ?? '', box = element.getBBox();
-            if (!box.width || !box.height) return;
-            const measured = { width: box.width, height: box.height, dx: box.x + box.width / 2 - Number(element.getAttribute('x')), dy: box.y + box.height / 2 - Number(element.getAttribute('y')) };
-            const previous = next[name];
-            if (!previous || Object.keys(measured).some(key => Math.abs(measured[key as keyof typeof measured] - previous[key as keyof typeof measured]) > .05)) { next[name] = measured; changed = true; }
-        });
-        if (changed) setLabelMetrics(next);
-    });
+    useEffect(() => {
+        const reset = () => setLabelMetrics({});
+        document.fonts?.addEventListener('loadingdone', reset);
+        return () => document.fonts?.removeEventListener('loadingdone', reset);
+    }, []);
     const [drag, setDrag] = useState<{
         left?: ActivityRecord;
         right?: ActivityRecord;
@@ -138,10 +134,10 @@ export default function TimeWheelSvg({ day, now, records, categories, anchor, di
     const [plannedTip, setPlannedTip] = useState<OuterRingArc | null>(null);
     useEffect(() => { setDrag(null); dragRef.current = null; setRedLineDrag(null); redLineDragRef.current = null; setTip(null); setPlannedTip(null); }, [day]);
     useEffect(() => { setPlannedTip(null); }, [plannedOccurrences]);
-    const { tracks } = layoutOuterRingTracks(plannedOccurrences ?? [], day);
+    const [start, end] = dayRange(day);
+    const { tracks } = useMemo(() => layoutOuterRingTracks(plannedOccurrences ?? [], day), [plannedOccurrences, day, start, end]);
     const minuteLabel = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(Math.floor(minutes % 60)).padStart(2, '0')}`;
     const plannedLabel = (arc: OuterRingArc) => `[日程] ${arc.occurrence.title} · ${arc.isAllDay ? '全天' : `${minuteLabel(arc.startMin)}–${minuteLabel(arc.endMin)}`} · ${duration((arc.endMin - arc.startMin) * 60000)} · ${arc.occurrence.calendar_name}`;
-    const [start, end] = dayRange(day);
     const angle = (ms: number) => { const d = new Date(ms); return (d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds()) / 86400 * Math.PI * 2; };
     const at = (ms: number) => ms === end ? Math.PI * 2 : angle(ms);
     const isToday = day === localDate(new Date(now));
@@ -150,14 +146,34 @@ export default function TimeWheelSvg({ day, now, records, categories, anchor, di
     const committedRedLine = isToday && redLineEnd != null && redLineMin !== undefined && redLineEnd > redLineMin ? Math.min(now, Math.max(redLineLow, redLineEnd)) : null;
     const activeRedLine = redLineDrag ?? committedRedLine ?? now;
     const isRedLineMoved = isToday && (redLineDrag !== null ? !redLineDragRef.current?.atNow : committedRedLine !== null);
-    const preview = records.map(r => drag ? { ...r, ...(r.id === drag.left?.id ? { end_at: toWholeSecondIso(drag.value) } : {}), ...(r.id === drag.right?.id ? { start_at: toWholeSecondIso(drag.value) } : {}) } : r);
-    const segments = splitDay(preview, day, anchor, now);
-    useWheelFill(svg, day, !!drag || !!backfill || redLineDrag !== null);
-    const lookup = (r: ActivityRecord) => { for (const c of categories.categories) {
-        const t = c.types.find(t => t.id === r.activity_type_id);
-        if (t)
-            return { name: t.name, color: c.color };
-    } return { name: '已归档活动', color: '#A79B8E' }; };
+    const cutoff = Math.min(now, end);
+    const segments = useMemo(() => {
+        if (!drag) return splitDay(records, day, anchor, cutoff);
+        const boundary = toWholeSecondIso(drag.value);
+        const preview = records.map(r => r.id === drag.left?.id ? { ...r, end_at: boundary }
+            : r.id === drag.right?.id ? { ...r, start_at: boundary } : r);
+        return splitDay(preview, day, anchor, cutoff);
+    }, [records, day, start, end, anchor, cutoff, drag]);
+    useLayoutEffect(() => {
+        if (!svg.current) return;
+        let changed = false;
+        const next = { ...labelMetrics };
+        svg.current.querySelectorAll<SVGTextElement>('.wheel-label').forEach(element => {
+            const name = element.textContent ?? '';
+            if (Object.hasOwn(next, name)) return;
+            const box = element.getBBox();
+            if (!box.width || !box.height) return;
+            const measured = { width: box.width, height: box.height, dx: box.x + box.width / 2 - Number(element.getAttribute('x')), dy: box.y + box.height / 2 - Number(element.getAttribute('y')) };
+            next[name] = measured;
+            changed = true;
+        });
+        if (changed) setLabelMetrics(next);
+    }, [segments, categories, labelMetrics]);
+    useWheelFill(svg, day, segments, !!drag || !!backfill || redLineDrag !== null);
+    const activities = useMemo(() => new Map(categories.categories.flatMap(category =>
+        category.types.map(type => [type.id, { name: type.name, color: category.color }] as const)
+    )), [categories]);
+    const lookup = (r: ActivityRecord) => activities.get(r.activity_type_id ?? '') ?? { name: '已归档活动', color: '#A79B8E' };
     function pointerMs(e: React.PointerEvent<SVGSVGElement>, reference?: number) {
         const rect = svg.current!.getBoundingClientRect();
         let a = Math.atan2((e.clientX - rect.left) / rect.width * 420 - 210, 210 - (e.clientY - rect.top) / rect.height * 420);
@@ -181,12 +197,11 @@ export default function TimeWheelSvg({ day, now, records, categories, anchor, di
         const atNow = nearest >= now;
         return { value: atNow ? now : Math.max(redLineLow, Math.min(end, nearest)), atNow };
     }
-    const boundaries = records.filter(r => !r.deleted_at).flatMap(r => ['start', 'end'].flatMap(side => { const ms = Date.parse(side === 'start' ? r.start_at : r.end_at); if (ms <= start || ms >= end || ms > now)
-        return []; const left = side === 'end' ? r : records.find(x => x.end_at === r.start_at); const right = side === 'start' ? r : records.find(x => x.start_at === r.end_at); if (side === 'start' && left)
-        return []; const low = left ? Date.parse(left.start_at) : Math.max(anchor ? Date.parse(anchor) : start, ...records.filter(x => Date.parse(x.end_at) <= ms && x.id !== r.id).map(x => Date.parse(x.end_at))); const high = Math.min(now, right ? Date.parse(right.end_at) : Math.min(now, ...records.filter(x => Date.parse(x.start_at) >= ms && x.id !== r.id).map(x => Date.parse(x.start_at)))); return [{ ms, left, right, low, high }]; }));
+    const boundaries = useMemo(() => wheelBoundaries(records, start, end, anchor, now), [records, start, end, anchor, now]);
     return <div className="wheel-wrap"><svg ref={svg} viewBox="0 0 420 420" className="timewheel-svg" aria-label={`${day} 24 小时时间轮`} onPointerMove={e => { if (disabled)
         return; if (dragRef.current) {
         const next = { ...dragRef.current, value: Math.max(dragRef.current.low, Math.min(dragRef.current.high, value(e))) };
+        if (next.value === dragRef.current.value) return;
         dragRef.current = next;
         setDrag(next);
     }
@@ -230,12 +245,12 @@ export default function TimeWheelSvg({ day, now, records, categories, anchor, di
   }}><title>点击外圈空白处添加日程</title></path>
   {tracks.map(arc => <path key={arc.key} className="planned-ring-arc" d={ringArcPath(210, 210, arc.rInner, arc.rOuter, arc.startMin / 1440 * Math.PI * 2, arc.endMin / 1440 * Math.PI * 2)} fill={arc.occurrence.color} stroke={arc.occurrence.color} strokeWidth=".6" fillRule="evenodd" role="button" tabIndex={disabled || backfill || !onSelectPlanned ? -1 : 0} aria-label={plannedLabel(arc)} onMouseEnter={() => { setTip(null); setPlannedTip(arc); }} onMouseLeave={() => setPlannedTip(null)} onFocus={() => setPlannedTip(arc)} onBlur={() => setPlannedTip(null)} onClick={e => { e.stopPropagation(); if (!disabled && !backfill && !suppress.current) onSelectPlanned?.(arc.occurrence); }} onKeyDown={e => { if ((e.key === 'Enter' || e.key === ' ') && !disabled && !backfill) { e.preventDefault(); onSelectPlanned?.(arc.occurrence); } }}><title>{plannedLabel(arc)}</title></path>)}
  </g>
- {segments.map((s, i) => { const info = s.record && !s.record.is_unrecorded ? lookup(s.record) : null; const a = at(s.start), b = at(s.end); const metrics = info ? labelMetrics[info.name] : undefined; const p = wheelLabelPosition(a, b, metrics?.width ?? (info?.name.length ?? 0) * 16, metrics?.height ?? 16); return <g key={s.record?.id ?? 'gap' + i}><path data-wheel-segment="" data-wheel-record={s.record?.id} data-wheel-activity={s.record ? s.record.activity_type_id ?? 'unrecorded' : undefined} data-wheel-start={a} data-wheel-end={b} d={wedge(a, b)} fill={info?.color ?? 'var(--unrecorded, var(--gray))'} stroke="var(--surface)" strokeWidth="1" tabIndex={disabled ? -1 : 0} role="button" aria-label={info ? `${info.name} ${clock(s.start)} 至 ${clock(s.end)}` : s.record ? '编辑未记录' : '新增空缺记录'} onMouseEnter={() => { setPlannedTip(null); setTip(info ? s : null); }} onMouseLeave={() => setTip(null)} onClick={() => { if (suppress.current) {
+ {segments.map((s, i) => { const info = s.record && !s.record.is_unrecorded ? lookup(s.record) : null; const a = at(s.start), b = at(s.end); const metrics = info ? labelMetrics[info.name] : undefined; const p = info && b - a > .24 ? wheelLabelPosition(a, b, metrics?.width ?? info.name.length * 16, metrics?.height ?? 16) : null; return <g key={s.record?.id ?? 'gap' + i}><path data-wheel-segment="" data-wheel-record={s.record?.id} data-wheel-activity={s.record ? s.record.activity_type_id ?? 'unrecorded' : undefined} data-wheel-start={a} data-wheel-end={b} d={wedge(a, b)} fill={info?.color ?? 'var(--unrecorded, var(--gray))'} stroke="var(--surface)" strokeWidth="1" tabIndex={disabled ? -1 : 0} role="button" aria-label={info ? `${info.name} ${clock(s.start)} 至 ${clock(s.end)}` : s.record ? '编辑未记录' : '新增空缺记录'} onMouseEnter={() => { setPlannedTip(null); setTip(info ? s : null); }} onMouseLeave={() => setTip(null)} onClick={() => { if (suppress.current) {
         suppress.current = false;
         return;
     } if (!disabled && !backfill)
         onSelect(s); }} onKeyDown={e => { if (e.key === 'Enter' && !disabled && !backfill)
-        onSelect(s); }}>{info && <title>{`${info.name} ${clock(s.record!.start_at)}–${clock(s.record!.end_at)} ${duration(Date.parse(s.record!.end_at) - Date.parse(s.record!.start_at))}`}</title>}</path>{info && b - a > .24 && <text x={p.x - (metrics?.dx ?? 0)} y={p.y - (metrics?.dy ?? 0)} textAnchor="middle" dominantBaseline="central" className="wheel-label" style={{ fill: wheelTextColor(info.color) }} pointerEvents="none">{info.name}</text>}</g>; })}
+        onSelect(s); }}>{info && <title>{`${info.name} ${clock(s.record!.start_at)}–${clock(s.record!.end_at)} ${duration(Date.parse(s.record!.end_at) - Date.parse(s.record!.start_at))}`}</title>}</path>{info && p && <text x={p.x - (metrics?.dx ?? 0)} y={p.y - (metrics?.dy ?? 0)} textAnchor="middle" dominantBaseline="central" className="wheel-label" style={{ fill: wheelTextColor(info.color) }} pointerEvents="none">{info.name}</text>}</g>; })}
  <g className="wheel-dividers" pointerEvents="none">{segments.map((segment, index) => {
   const next = segments[index + 1] ?? segments[0];
   if (segments.length < 2 || !(segment.end === next.start || (segment.end === end && next.start === start))) return null;

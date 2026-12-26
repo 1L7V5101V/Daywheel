@@ -150,12 +150,23 @@ check('Comparison has loading, empty and retryable error states', () => {
 // Exercise the shipped SVG callbacks with the same hook harness used by calendar-grid.
 const hooksUrl = moduleUrl(`
 export function useRef(initial) { const h=globalThis.wheelHooks,i=h.index++; return h.values[i] ??= {current:initial}; }
+export function useMemo(factory) { return factory(); }
 export function useState(initial) { const h=globalThis.wheelHooks,i=h.index++; if(!(i in h.values))h.values[i]=initial; return [h.values[i],value=>{h.values[i]=typeof value==='function'?value(h.values[i]):value;}]; }
 export function useEffect() {}
 export function useLayoutEffect() {}
 `);
 const geometryUrl=moduleUrl((await read('../src/components/shared/timewheelGeometry.ts')).replace("'../../lib/timewheel'",JSON.stringify(timeUrl)));
-const { wheelLabelPosition } = await import(geometryUrl);
+const { wheelLabelPosition, wheelBoundaries } = await import(geometryUrl);
+check('Drag limits keep adjacent records, gaps and cross-day neighbours in chronological order', () => {
+ const start = Date.parse(day + 'T00:00:00Z'), h = 3600000;
+ const row = (id, from, to) => ({ id, start_at: new Date(start + from*h).toISOString(), end_at: new Date(start + to*h).toISOString() });
+ const rows = [row('future',13,15), row('after',5,7), row('before',-1,1), row('next',1,3), {...row('deleted',3,4),deleted_at:day}];
+ const handles = wheelBoundaries(rows, start, start+24*h, rows[2].start_at, start+12*h);
+ assert.deepEqual(handles.map(b=>[(b.ms-start)/h,b.left?.id,b.right?.id,(b.low-start)/h,(b.high-start)/h]), [
+  [1,'before','next',-1,3], [3,'next',undefined,1,5], [5,undefined,'after',3,7], [7,'after',undefined,5,12],
+ ]);
+ assert.equal(rows[0].id,'future');
+});
 check('Text rectangles balance angular-edge clearance and stay inside the wheel', () => {
  for (const [a,b,width,height] of [[0,Math.PI/2,64,18],[Math.PI/6,Math.PI*2/3,48,18],[Math.PI*5/6,Math.PI*7/6,32,18],[Math.PI/2,Math.PI*3/2,60,18]]) {
   const p=wheelLabelPosition(a,b,width,height), x=p.x-210, y=p.y-210;
@@ -166,7 +177,8 @@ check('Text rectangles balance angular-edge clearance and stay inside the wheel'
  }
  assert.deepEqual(wheelLabelPosition(0,Math.PI*2,64,18),{x:210,y:210});
 });
-const {default:Wheel}=await import(moduleUrl((await read('../src/components/shared/TimeWheelSvg.tsx')).replace("'react'",JSON.stringify(hooksUrl)).replace("'../../lib/timewheel'",JSON.stringify(timeUrl)).replace("'./timewheelGeometry'",JSON.stringify(geometryUrl)).replace("'../../lib/calendarGrid'",JSON.stringify(gridUrl)).replace("'./timewheelOuterRing'",JSON.stringify(outerUrl))));
+const motionUrl = moduleUrl('export const motionAllowed = () => true;');
+const {default:Wheel}=await import(moduleUrl((await read('../src/components/shared/TimeWheelSvg.tsx')).replace("'react'",JSON.stringify(hooksUrl)).replace("'./motion'",JSON.stringify(motionUrl)).replace("'../../lib/timewheel'",JSON.stringify(timeUrl)).replace("'./timewheelGeometry'",JSON.stringify(geometryUrl)).replace("'../../lib/calendarGrid'",JSON.stringify(gridUrl)).replace("'./timewheelOuterRing'",JSON.stringify(outerUrl))));
 function wheelHarness() {
  globalThis.wheelHooks={index:0,values:[]};
  const selected=[],planned=[],created=[],boundaries=[],backfills=[];

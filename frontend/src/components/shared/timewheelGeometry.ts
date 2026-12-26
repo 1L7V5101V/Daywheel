@@ -6,6 +6,27 @@ export interface WheelSegment {
     record?: ActivityRecord;
 }
 
+/** Records never overlap. After sorting, only the neighbours can constrain a drag. */
+export function wheelBoundaries(records: ActivityRecord[], start: number, end: number, anchor: string | null, now: number) {
+    const rows = records.filter(record => !record.deleted_at)
+        .map(record => ({ record, from: Date.parse(record.start_at), to: Date.parse(record.end_at) }))
+        .sort((a, b) => a.from - b.from);
+    const handles: { ms: number; left?: ActivityRecord; right?: ActivityRecord; low: number; high: number }[] = [];
+    const first = anchor ? Date.parse(anchor) : start;
+    for (const [index, row] of rows.entries()) {
+        const previous = rows[index - 1], next = rows[index + 1];
+        if (row.from > start && row.from < end && row.from <= now && previous?.to !== row.from) {
+            handles.push({ ms: row.from, right: row.record, low: Math.max(first, previous?.to ?? first), high: Math.min(now, row.to) });
+        }
+        if (row.to > start && row.to < end && row.to <= now) {
+            const adjacent = next?.from === row.to;
+            handles.push({ ms: row.to, left: row.record, right: adjacent ? next.record : undefined,
+                low: row.from, high: Math.min(now, adjacent ? next.to : next?.from ?? now) });
+        }
+    }
+    return handles;
+}
+
 /** Balance the text rectangle's clearance from both angular sides of a sector. */
 export function wheelLabelPosition(a: number, b: number, width: number, height: number, radius = 136) {
  const span = Math.max(0, Math.min(Math.PI * 2, b - a));
