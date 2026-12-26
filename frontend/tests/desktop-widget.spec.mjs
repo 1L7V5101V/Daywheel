@@ -321,7 +321,14 @@ for (const viewport of [{ width: 340, height: 540 }, { width: 420, height: 700 }
       return rgb[0] * .2126 + rgb[1] * .7152 + rgb[2] * .0722;
      };
      return buttons.every(button => {
-      const css = getComputedStyle(button), a = luminance(css.color), b = luminance(css.backgroundColor);
+      // A mounted glass canvas takes over the fill and makes its host transparent.
+      // Read the color the renderer samples without disturbing the live canvas.
+      const sample = button.cloneNode(false);
+      sample.removeAttribute('data-glass-ready');
+      sample.style.cssText += ';position:absolute;visibility:hidden';
+      button.parentElement.append(sample);
+      const a = luminance(getComputedStyle(button).color), b = luminance(getComputedStyle(sample).backgroundColor);
+      sample.remove();
       return (Math.max(a, b) + .05) / (Math.min(a, b) + .05) >= 4.5;
      });
     })).toBe(true);
@@ -331,8 +338,14 @@ for (const viewport of [{ width: 340, height: 540 }, { width: 420, height: 700 }
      await page.screenshot({ path: `test-results/desktop-${name}-${theme}-${viewport.width}.png` });
     }
     await page.getByRole('tab', { name: '待办', exact: true }).click();
-    const webTodo = await web.locator('.todo-row').first().evaluate(element => ({ background: getComputedStyle(element).backgroundColor, radius: getComputedStyle(element).borderRadius }));
-    expect(await page.locator('.desktop-todos li:not(.is-completed) button').first().evaluate(element => ({ background: getComputedStyle(element).backgroundColor, radius: getComputedStyle(element).borderRadius }))).toEqual(webTodo);
+    // Web groups adjoining rows. The compact widget keeps separate 18px rows with an 8px gap.
+    const webTodo = web.locator('.todo-row').first();
+    await expect(webTodo).toHaveCSS('border-radius', '16px 16px 0px 0px');
+    await expect(webTodo).toHaveCSS('background-color', theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(20, 20, 23)');
+    const compactTodo = page.locator('.desktop-todos li:not(.is-completed) button').first();
+    await expect(compactTodo).toHaveCSS('border-radius', '18px');
+    await expect(compactTodo).toHaveCSS('background-color', theme === 'light' ? 'rgb(247, 247, 245)' : 'rgb(9, 9, 11)');
+    await expect(page.locator('.desktop-todos')).toHaveCSS('row-gap', '8px');
     await page.getByLabel('新增待办', { exact: true }).focus();
     await expect(page.locator('.desktop-todo-add')).not.toHaveCSS('box-shadow', 'none');
     await page.getByRole('button', { name: '桌面设置', exact: true }).click();

@@ -2,20 +2,16 @@
    Visual Foundation & Concentric Radii tuned with D3 Motion Pro tokens. */
 :root {
  --font-ui:'Plus Jakarta Sans','Inter',-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Segoe UI","Microsoft YaHei",sans-serif;
- --bg:#F7F7F5; --surface:#FFFFFF; --text:#141416; --muted:#5C5C58; --line:rgba(0,0,0,.12);
- --field:#EEEEEA; --hover:#E5E5DF; --accent:#2563EB; --accent-soft:#EEF2FF; --focus:#2563EB;
- --tint:#2563EB; --on-accent:#FFFFFF; --danger:#EF4444; --calendar-line:rgba(0,0,0,.075); --calendar-today:var(--tint);
+ --tint:#2563EB; --calendar-line:rgba(0,0,0,.075); --calendar-today:var(--tint);
  --gray:#D4D4CE; --unrecorded:#D6D6D0; --heatmap-empty:#EEEEEA;
  --track:rgba(20,20,22,.06); --segment:#FFFFFF; --knob:#FFFFFF; --on:#22C55E;
  --hairline:rgba(0,0,0,.065); --rim:rgba(255,255,255,.8);
  --card-shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px -4px rgba(0,0,0,.06);
- --r-card:24px; --r-panel:18px; --r-tile:14px; --r-row:12px; --r-sm:8px; --r-pill:9999px;
+ --r-card:24px; --r-panel:18px; --r-tile:16px; --r-row:12px; --r-sm:8px; --r-pill:9999px;
  --radius-control:12px; --radius-panel:18px; --radius-menu:18px;
 }
 html.dark {
- --bg:#09090B; --surface:#141417; --text:#F4F4F5; --muted:#9095A2; --line:#27272A;
- --field:#1C1C20; --hover:#25252A; --accent:#3B82F6; --accent-soft:rgba(37,99,235,.16); --focus:#3B82F6;
- --tint:#2563EB; --on-accent:#FFFFFF; --danger:#EF4444; --calendar-line:rgba(255,255,255,.075); --calendar-today:var(--tint);
+ --calendar-line:rgba(255,255,255,.075);
  --gray:#3F3F46; --unrecorded:#323238; --heatmap-empty:#1C1C20;
  --track:rgba(255,255,255,.065); --segment:#232329; --on:#22C55E;
  --hairline:rgba(255,255,255,.08); --rim:rgba(255,255,255,.10);
