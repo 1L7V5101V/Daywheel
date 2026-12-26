@@ -2,7 +2,7 @@ import type { CalendarOccurrence } from '../api/calendar';
 import type { TodoResponse } from '../api/todos';
 import { upcomingAndTodayEvents } from '../components/shared/timewheelOuterRing';
 import { sortTodos } from '../lib/todo';
-import type { Records } from '../api/timewheel';
+import type { ActivityRecord, Records } from '../api/timewheel';
 import { dayRange } from '../lib/timewheel';
 
 export const OFFLINE_HISTORY_NOTICE = '当前离线，编辑或新增历史区间需要联网';
@@ -21,6 +21,27 @@ export function desktopNextEvent(occurrences: readonly CalendarOccurrence[], day
  if (candidate) return candidate;
  const next = timed.filter(item => Date.parse(item.start_at!) > nowMs && Date.parse(item.start_at!) - nowMs < 30 * 60_000).sort((a, b) => Date.parse(a.start_at!) - Date.parse(b.start_at!))[0];
  return next ? { occurrence: next, mode: 'upcoming' as const, minutes: Math.max(1, Math.ceil((Date.parse(next.start_at!) - nowMs) / 60000)) } : null;
+}
+/** Keep the complete history for offline writes. The dial needs only today's
+ * intersecting intervals and the two neighbours that limit boundary drags. */
+export function desktopWheelDay(snapshot: Records, day: string) {
+ const [start, end] = dayRange(day);
+ const records: ActivityRecord[] = [];
+ let previous: ActivityRecord | undefined, next: ActivityRecord | undefined;
+ let previousEnd = -Infinity, nextStart = Infinity, latestEnd = -Infinity;
+ for (const record of snapshot.records) {
+  if (record.deleted_at) continue;
+  const from = Date.parse(record.start_at), to = Date.parse(record.end_at);
+  latestEnd = Math.max(latestEnd, to);
+  if (to <= start) {
+   if (to > previousEnd) { previousEnd = to; previous = record; }
+  } else if (from >= end) {
+   if (from < nextStart) { nextStart = from; next = record; }
+  } else records.push(record);
+ }
+ if (previous) records.unshift(previous);
+ if (next) records.push(next);
+ return { wheel: { ...snapshot, records }, latestEnd };
 }
 export function unrecordedMinutes(snapshot: Records, day: string, nowMs: number) {
  if (!snapshot.first_record_start_at) return null;

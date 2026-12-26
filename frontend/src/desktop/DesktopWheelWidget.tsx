@@ -1,11 +1,11 @@
-import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import DateInput from '../components/shared/DateInput';
 import TimeWheelSvg from '../components/shared/TimeWheelSvg';
 import type { Categories, Records, Selection } from '../api/timewheel';
 import type { CalendarOccurrence } from '../api/calendar';
 import type { OfflineIntentType } from '../api/sync';
 import { clock, localDate, localInput, toWholeSecondIso } from '../lib/timewheel';
-import { desktopNextEvent, unrecordedMinutes } from './widgetModel';
+import { desktopNextEvent, desktopWheelDay, unrecordedMinutes } from './widgetModel';
 
 const GlassLayer = lazy(() => import('../vendor/liquid-glass/glass-layer')
  .catch(() => ({ default: () => <></> })));
@@ -22,20 +22,23 @@ function QuickActivity({ name, color, disabled, onQuick, onLong, unrecorded = fa
   onPointerUp={() => { suppressClick.current = !!press.current?.long || !!press.current?.moved; cancel(); }}
   onPointerCancel={() => { suppressClick.current = true; cancel(); }} onPointerLeave={cancel}
   onClick={() => { if (suppressClick.current) { suppressClick.current = false; return; } onQuick(); }}
-  onKeyDown={e => { if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); onLong(); } }}><Suspense fallback={null}><GlassLayer material="tinted" optics={DESKTOP_QUICK_GLASS_OPTICS}/></Suspense><span>{name}</span></button>;
+  onKeyDown={e => { if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); onLong(); } }}><Suspense fallback={null}><GlassLayer material="tinted" optics={DESKTOP_QUICK_GLASS_OPTICS} pressScale={0.96}/></Suspense><span>{name}</span></button>;
 }
 export default function DesktopWheelWidget({ snapshot, categories, occurrences, now, busy, onIntent, onHistory, onOpenCalendar, notice }: {
  snapshot: Records; categories: Categories; occurrences: CalendarOccurrence[]; now: number; busy: boolean;
  onIntent: (type: OfflineIntentType, payload: Record<string, unknown>) => Promise<boolean>;
  onHistory: () => void; onOpenCalendar: () => void; notice: (message: string) => void;
 }) {
- const day = localDate(new Date(now));
+ const date = new Date(now);
+ const day = localDate(date), offset = date.getTimezoneOffset();
  const [backfill, setBackfill] = useState<(Selection & { end: number; color: string }) | null>(null);
  const [redLineEnd, setRedLineEnd] = useState<number | null>(null);
- const unrecorded = unrecordedMinutes(snapshot, day, now);
+ // A device timezone change can shift today's boundaries without changing its date.
+ const { wheel, latestEnd } = useMemo(() => desktopWheelDay(snapshot, day), [snapshot, day, offset]);
+ const unrecorded = unrecordedMinutes(wheel, day, now);
  const next = desktopNextEvent(occurrences, day, now);
  const activeTypes = categories.display_order.filter(type => !type.archived_at && !type.archived_with_category);
- const start = Math.max(snapshot.first_record_start_at ? Date.parse(snapshot.first_record_start_at) : now, ...snapshot.records.filter(r => !r.deleted_at).map(r => Date.parse(r.end_at)));
+ const start = Math.max(snapshot.first_record_start_at ? Date.parse(snapshot.first_record_start_at) : now, latestEnd);
  useEffect(() => {
   if (!busy && redLineEnd !== null && (!snapshot.first_record_start_at || start >= redLineEnd || backfill)) {
    setRedLineEnd(null);
@@ -78,7 +81,7 @@ export default function DesktopWheelWidget({ snapshot, categories, occurrences, 
   if (!saved) setBackfill(draft);
  }
  return <section className="desktop-wheel-panel" aria-label="时间轮">
-  <TimeWheelSvg day={day} now={now} records={snapshot.records} categories={categories} anchor={snapshot.first_record_start_at} disabled={busy}
+  <TimeWheelSvg day={day} now={now} records={wheel.records} categories={categories} anchor={snapshot.first_record_start_at} disabled={busy}
    plannedOccurrences={occurrences} onSelectPlanned={onOpenCalendar} onCreatePlanned={onOpenCalendar}
    onSelect={onHistory} onBoundary={onHistory}
    redLineEnd={redLineEnd}

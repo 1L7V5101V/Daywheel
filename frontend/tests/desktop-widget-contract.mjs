@@ -4,7 +4,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { desktopDataFixture } from './desktop-data-fixture.mjs';
 
-const { desktopNextEvent, desktopTodos, historyActionNotice, unrecordedMinutes } = await load('../src/desktop/widgetModel.ts');
+const { desktopNextEvent, desktopTodos, desktopWheelDay, historyActionNotice, unrecordedMinutes } = await load('../src/desktop/widgetModel.ts');
 const { http, setApiTransport, resetApiTransport } = await load('../src/api/client.ts');
 const { syncApi } = await load('../src/api/sync.ts');
 const { feedRealtimeEvent } = await load('../src/api/realtime.ts');
@@ -32,6 +32,34 @@ assert.equal(historyActionNotice(true), '当前离线，编辑或新增历史区
 assert.equal(unrecordedMinutes({ first_record_start_at: null, records: [] }, day, now), null);
 assert.equal(unrecordedMinutes({ first_record_start_at: day + 'T11:00:00+08:00', records: [{ start_at: day + 'T11:10:00+08:00', end_at: day + 'T11:30:00+08:00' }] }, day, now), 40);
 console.log('PASS: all incomplete todos + three latest completed, offline history guard, unrecorded gaps.');
+
+const { default: TimeWheelSvg } = await load('../src/components/shared/TimeWheelSvg.tsx');
+const { wheelBoundaries } = await load('../src/components/shared/timewheelGeometry.ts');
+const midnight = +new Date(day + 'T00:00:00');
+const hour = h => new Date(midnight + h * 3_600_000).toISOString();
+const row = (id, from, to) => ({ id, start_at: hour(from), end_at: hour(to), is_unrecorded: true });
+const history = {
+ first_record_start_at: hour(-90),
+ records: Object.freeze([
+  row('night', 23, 26), row('old', -90, -80), row('morning', -2, 1),
+  row('after', 30, 31), row('before', -6, -3), row('distant', 41, 42),
+  row('middle', 5, 6), { ...row('deleted', 44, 45), deleted_at: hour(46) },
+ ]),
+};
+const { wheel: daily, latestEnd } = desktopWheelDay(history, day);
+assert.deepEqual(daily.records.map(record => record.id).sort(), ['after', 'before', 'middle', 'morning', 'night']);
+assert.equal(latestEnd, Date.parse(hour(42)));
+assert.equal(history.records.length, 8);
+const at = Date.parse(hour(23.5));
+assert.equal(unrecordedMinutes(daily, day, at), unrecordedMinutes(history, day, at));
+const draw = snapshot => renderToStaticMarkup(createElement(TimeWheelSvg, {
+ day, now: at, records: snapshot.records, anchor: snapshot.first_record_start_at, categories: { categories: [] },
+}));
+assert.equal(draw(daily), draw(history));
+const isolated = { ...history, records: history.records.filter(record => !['night', 'morning'].includes(record.id)) };
+const handles = snapshot => wheelBoundaries(snapshot.records, midnight, Date.parse(hour(24)), snapshot.first_record_start_at, Date.parse(hour(40)));
+assert.deepEqual(handles(desktopWheelDay(isolated, day).wheel), handles(isolated));
+console.log('PASS: bounded desktop wheel retains crossing intervals, adjacent drag limits, global backfill start and SVG output.');
 
 const body = { intents: [{ intent_id: 'one', client_seq: 1, intent_type: 'journal.increment', triggered_at: '2026-11-30T04:00:00Z', payload: { item_id: 'water', entry_date: day } }] };
 const response = { synced_count: 1, adjusted_count: 0, affected_modules: ['journal'], results: [] };
