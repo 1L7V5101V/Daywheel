@@ -178,7 +178,7 @@ check('Text rectangles balance angular-edge clearance and stay inside the wheel'
  assert.deepEqual(wheelLabelPosition(0,Math.PI*2,64,18),{x:210,y:210});
 });
 const motionUrl = moduleUrl('export const motionAllowed = () => true;');
-const {default:Wheel}=await import(moduleUrl((await read('../src/components/shared/TimeWheelSvg.tsx')).replace("'react'",JSON.stringify(hooksUrl)).replace("'./motion'",JSON.stringify(motionUrl)).replace("'../../lib/timewheel'",JSON.stringify(timeUrl)).replace("'./timewheelGeometry'",JSON.stringify(geometryUrl)).replace("'../../lib/calendarGrid'",JSON.stringify(gridUrl)).replace("'./timewheelOuterRing'",JSON.stringify(outerUrl))));
+const {default:Wheel}=await import(moduleUrl((await read('../src/components/shared/TimeWheelSvg.tsx')).replace("'./GlassSurface'",JSON.stringify(glassSurfaceStub)).replace("'react'",JSON.stringify(hooksUrl)).replace("'./motion'",JSON.stringify(motionUrl)).replace("'../../lib/timewheel'",JSON.stringify(timeUrl)).replace("'./timewheelGeometry'",JSON.stringify(geometryUrl)).replace("'../../lib/calendarGrid'",JSON.stringify(gridUrl)).replace("'./timewheelOuterRing'",JSON.stringify(outerUrl))));
 function wheelHarness() {
  globalThis.wheelHooks={index:0,values:[]};
  const selected=[],planned=[],created=[],boundaries=[],backfills=[];

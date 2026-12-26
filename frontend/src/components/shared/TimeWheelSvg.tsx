@@ -1,3 +1,4 @@
+import GlassSurface from './GlassSurface';
 import { useRef, useState, useEffect, useLayoutEffect, useMemo } from 'react';
 import { motionAllowed } from './motion';
 import type { ActivityRecord, Categories, Boundary } from '../../api/timewheel';
@@ -300,24 +301,17 @@ export default function TimeWheelSvg({ day, dashboard = false, totalMs = 0, now,
    {isRedLineMoved && <line className="red-line-now-ghost" x1={nowInner.x} y1={nowInner.y} x2={nowP.x} y2={nowP.y} stroke="#bb5558" strokeOpacity=".32" strokeWidth="1.5" strokeDasharray="2 4" pointerEvents="none"/>}
    {(!dashboard || isRedLineMoved) && <line x1={redInner.x} y1={redInner.y} x2={redP.x} y2={redP.y} stroke="#bb5558" strokeWidth={isRedLineMoved ? '2.5' : '2'} strokeDasharray="5 4" pointerEvents="none"/>}
    {dashboard && <g className="dashboard-now-label" pointerEvents="none">
-    <defs>
-     <linearGradient id="clock-glass" x2="0" y2="1">
-      <stop stopColor="white" stopOpacity=".84"/>
-      <stop offset=".48" stopColor="var(--surface)" stopOpacity=".48"/>
-      <stop offset="1" stopColor="var(--accent-soft)" stopOpacity=".88"/>
-     </linearGradient>
-     <radialGradient id="clock-bead" cx=".36" cy=".28" r=".76">
-      <stop stopColor="white"/>
-      <stop offset=".35" stopColor="currentColor" stopOpacity=".38"/>
-      <stop offset=".78" stopColor="currentColor" stopOpacity=".84"/>
-      <stop offset="1" stopColor="white" stopOpacity=".86"/>
-     </radialGradient>
-    </defs>
-    <g transform={`translate(${labelX} ${labelY})`}>
-     <rect x="-22" y="-11" width="44" height="22" rx="8"/>
-     <path d="M-20 -4 Q-19 -10 -13 -10 H13 Q18 -10 20 -5" fill="none" stroke="white" strokeOpacity=".85"/>
-     <text x="0" y="4" textAnchor="middle">{clock(activeRedLine)}</text>
-    </g>
+    <foreignObject x={labelX-22} y={labelY-11} width="44" height="22">
+     <div data-glass-host="" className="wheel-glass-panel">
+      <GlassSurface tint={0.65} blur={10.25}/>
+      <span>{clock(activeRedLine)}</span>
+     </div>
+    </foreignObject>
+    <foreignObject x={redP.x-6} y={redP.y-6} width="12" height="12">
+     <div data-glass-host="" className={'wheel-glass-panel wheel-glass-dot' + (isRedLineMoved ? ' is-moved' : '')}>
+      <GlassSurface tint={0.65} blur={10.25}/>
+     </div>
+    </foreignObject>
    </g>}
    {canMoveRedLine && <g
     className={'red-line-handle' + (redLineDrag !== null ? ' is-dragging' : '') + (isRedLineMoved ? ' is-moved' : '')}
@@ -353,7 +347,7 @@ export default function TimeWheelSvg({ day, dashboard = false, totalMs = 0, now,
      }
     }}>
     <rect x="-12" y={dashboard ? -190 : -186} width="24" height={dashboard ? 24 : 162} rx="12" fill="transparent" stroke="none" pointerEvents="all"/>
-    <circle className="red-line-knob" cx="0" cy={-markerRadius} r={redLineDrag !== null ? '7' : '5.5'}/>
+    {!dashboard && <circle className="red-line-knob" cx="0" cy={-markerRadius} r={redLineDrag !== null ? '7' : '5.5'}/>}
     <title>拖动红线调整新增活动结束时间</title>
    </g>}
   </>;

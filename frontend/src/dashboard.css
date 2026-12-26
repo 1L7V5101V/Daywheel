@@ -81,20 +81,33 @@ html.dark .dashboard-wheel-track{fill:var(--field)}
 .dashboard-wheel .wheel-label{font-size:14px;font-weight:650}
 .dashboard-wheel .wheel-ticks line{stroke:var(--muted);stroke-width:.65;stroke-linecap:round;opacity:.65}
 .dashboard-wheel .wheel-ticks .major-tick{stroke-width:1;opacity:.85}
-.dashboard-wheel .dashboard-now-label rect {
- fill:url(#clock-glass);
- stroke:rgb(125 153 190 / 23%);
- filter:drop-shadow(0 2px 3px rgb(37 67 106 / 13%));
+.dashboard-wheel .wheel-glass-panel {
+ position:relative;
+ display:grid;
+ place-items:center;
+ width:100%;
+ height:100%;
+ border-radius:8px;
+ background:color-mix(in srgb,var(--surface) 65%,transparent);
+ backdrop-filter:blur(10.25px) saturate(1.5);
+ color:var(--text);
+ font-size:11px;
+ font-weight:700;
+ font-variant-numeric:tabular-nums;
 }
-.dashboard-wheel .dashboard-now-label text{fill:var(--text);font-size:11px;font-weight:700;font-variant-numeric:tabular-nums}
-.dashboard-wheel .red-line-knob {
- color:var(--accent);
- fill:url(#clock-bead);
- stroke:var(--surface);
- stroke-width:1;
- filter:drop-shadow(0 1px 2px rgb(37 67 106 / 24%));
+.wheel-glass-panel[data-glass-ready] {
+ background:transparent;
+ backdrop-filter:none;
 }
-.dashboard-wheel .red-line-handle.is-moved .red-line-knob{color:#bb5558}
+.wheel-glass-panel > .glass-surface-shadow { display:none }
+.wheel-glass-panel > span:last-child { position:relative; z-index:1 }
+.dashboard-wheel .wheel-glass-dot {
+ border-radius:50%;
+ outline:1px solid var(--muted);
+ outline-offset:-1px;
+}
+.dashboard-wheel .wheel-glass-dot.is-moved { outline-color:#bb5558 }
+.dashboard-wheel .red-line-handle:focus-visible rect { stroke:var(--focus); stroke-width:1.5 }
 .dashboard-wheel .dashboard-wheel-summary line{stroke:var(--muted);stroke-width:.7;opacity:.55}
 .dashboard-wheel .dashboard-wheel-caption{font-size:13px;font-weight:500;fill:var(--muted)}
 .dashboard-wheel .dashboard-wheel-total{font-family:var(--font-ui);font-size:36px;font-weight:750;font-variant-numeric:tabular-nums;fill:var(--text)}
