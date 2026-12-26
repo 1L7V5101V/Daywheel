@@ -175,3 +175,21 @@ html.dark .timewheel-day-page .quick-activity:hover:not(:disabled){background:co
  .timewheel-day-page .quick-grid{gap:7px}
  .timewheel-day-page .wheel-schedules>header h2{margin:0}
 }
+
+.select-options [role=option][data-themed] {
+ background:color-mix(in srgb,var(--option-color) 12%,transparent);
+ color:color-mix(in srgb,var(--option-color) 45%,var(--text));
+ margin-block:3px;
+}
+.select-options [role=option][data-themed] > span::before {
+ content:"";
+ display:inline-block;
+ width:.7em;
+ height:.7em;
+ border-radius:50%;
+ margin-right:.6em;
+ background:var(--option-color);
+}
+.select-options [role=option][data-themed]:is(:hover,:focus-visible,[aria-selected=true]) {
+ background:color-mix(in srgb,var(--option-color) 24%,transparent);
+}

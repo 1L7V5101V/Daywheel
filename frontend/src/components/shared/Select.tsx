@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Check, ChevronDown } from 'lucide-react';
 import GlassSurface from './GlassSurface';
 
-type Choice = { value: string; label: string; disabled: boolean; group: string };
+type Choice = { color?: string; value: string; label: string; disabled: boolean; group: string };
 
 /** Keep native form values and validation; render the menu in the shared visual language. */
 export default function Select({ children, className = '', onChange, onKeyDown, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
@@ -23,7 +23,7 @@ export default function Select({ children, className = '', onChange, onKeyDown, 
  function show() {
   const element = field.current;
   if (!element || element.matches(':disabled')) return;
-  setChoices(Array.from(element.options).map(option => ({ value: option.value, label: option.label, disabled: option.disabled || (option.parentElement instanceof HTMLOptGroupElement && option.parentElement.disabled), group: option.parentElement instanceof HTMLOptGroupElement ? option.parentElement.label : '' })));
+  setChoices(Array.from(element.options).map(option => ({ value: option.value, color: option.dataset.color, label: option.label, disabled: option.disabled || (option.parentElement instanceof HTMLOptGroupElement && option.parentElement.disabled), group: option.parentElement instanceof HTMLOptGroupElement ? option.parentElement.label : '' })));
   setSelected(element.value); panel.current?.showPopover(); setOpen(true);
  }
  function commit(value: string) {
@@ -75,7 +75,7 @@ export default function Select({ children, className = '', onChange, onKeyDown, 
      event.preventDefault(); search.current = (Date.now() - searchAt.current > 700 ? '' : search.current) + event.key.toLocaleLowerCase(); searchAt.current = Date.now();
      options.find(option => option.textContent?.trim().toLocaleLowerCase().startsWith(search.current))?.focus();
     }
-   }}>{choices.map((option, index) => <div key={index}>{option.group && option.group !== choices[index - 1]?.group && <div className="select-group">{option.group}</div>}<button type="button" role="option" style={{ '--glass-i': Math.min(index, 12) } as CSSProperties} aria-selected={option.value === selected} disabled={option.disabled} tabIndex={option.value === selected ? 0 : -1} onClick={() => commit(option.value)}><span>{option.label}</span>{option.value === selected && <Check size={17} aria-hidden="true"/>}</button></div>)}</div>
+   }}>{choices.map((option, index) => <div key={index}>{option.group && option.group !== choices[index - 1]?.group && <div className="select-group">{option.group}</div>}<button type="button" role="option" data-themed={option.color ? true : undefined} style={{ '--option-color': option.color, '--glass-i': Math.min(index, 12) } as CSSProperties} aria-selected={option.value === selected} disabled={option.disabled} tabIndex={option.value === selected ? 0 : -1} onClick={() => commit(option.value)}><span>{option.label}</span>{option.value === selected && <Check size={17} aria-hidden="true"/>}</button></div>)}</div>
   </div>, host)}
  </span>;
 }
