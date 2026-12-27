@@ -27,7 +27,7 @@ function Dashboard({ bridge, user, state, onState, onLogout, notice, now }: {
  const offline = state.connectionStatus === 'offline';
  const [tab, setTab] = useState('时间轮');
  const panel = useRef<HTMLDivElement>(null);
- useContentMotion(panel, tab, ['时间轮', '待办', '日志'].indexOf(tab));
+ useContentMotion(panel, tab, ['时间轮', '待办', '日志'].indexOf(tab), 'x');
  const [settingsOpen, setSettingsOpen] = useState(false);
  const closeSettings = useCallback(() => setSettingsOpen(false), []);
  const [reminders, setReminders] = useState<(Reminder & { key: string })[]>([]);

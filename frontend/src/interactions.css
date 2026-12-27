@@ -57,8 +57,8 @@ dialog[data-exiting]::backdrop{animation:scrim-exit var(--motion-exit) ease-in f
  :is(.date-popover,.select-popover,.action-menu):popover-open>:is(.date-popover-scroll,.select-options,[role=menu]){transform:translateY(-6px) scale(.98)}
 }
 @media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
- button:is(.primary,.date-step,.calendar-step,.quick-activity,.action-menu-trigger):hover:not(:disabled){translate:0 -2px;transition:translate var(--motion-feedback) var(--motion-ease),scale var(--motion-feedback) var(--motion-spring)}
- button:is(.primary,.date-step,.calendar-step,.quick-activity,.action-menu-trigger):active:not(:disabled){translate:0 0}
+ button:is(.primary,.action-menu-trigger):hover:not(:disabled){translate:0 -2px;transition:translate var(--motion-feedback) var(--motion-ease),scale var(--motion-feedback) var(--motion-spring)}
+ button:is(.primary,.action-menu-trigger):active:not(:disabled){translate:0 0}
 }
 @media(pointer:coarse){
  :root{--motion-enter:210ms;--motion-feedback:150ms}

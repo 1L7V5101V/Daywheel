@@ -1,31 +1,39 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
-import { mix, sampleSpringProgress, soft } from './d3motion';
+import { mix, sampleSpringProgress } from './d3motion';
 
 const reducedMotion = typeof window !== 'undefined' ? window.matchMedia('(prefers-reduced-motion: reduce)') : undefined;
 export const motionAllowed = () => !reducedMotion?.matches;
 
 /** Replace an in-flight transition so rapid navigation always follows the latest action. */
-export function useContentMotion(ref: RefObject<HTMLElement | null>, key: string, order = 0) {
+export function useContentMotion(
+ ref: RefObject<HTMLElement | null>,
+ key: string,
+ order = 0,
+ axis: 'x' | 'y' | 'auto' = 'auto',
+) {
  const previous = useRef({ key, order });
  useLayoutEffect(() => {
   const old = previous.current;
   previous.current = { key, order };
   if (old.key === key || !ref.current || !motionAllowed()) return;
-  const mobile = window.matchMedia('(pointer: coarse)').matches;
-  const distance = (order < old.order ? -1 : 1) * (mobile ? 10 : 18);
-  const duration = mobile ? 210 : 290;
+  const mobile = window.matchMedia('(max-width: 900px), (pointer: coarse)').matches;
+  const dirAxis = axis === 'auto' ? (mobile ? 'x' : 'y') : axis;
+  const distance = (order < old.order ? -1 : 1) * (mobile ? 10 : 12);
+  const duration = mobile ? 220 : 260;
   const samples = sampleSpringProgress('soft', duration, 18);
-  const keyframes: Keyframe[] = samples.map((p, idx) => {
-   const t = idx / (samples.length - 1);
-   const x = mix(distance, 0, p);
-   const opacity = mix(0.25, 1, soft(t));
-   return { opacity: Number(opacity.toFixed(3)), transform: `translate3d(${x.toFixed(2)}px, 0, 0)` };
+  const keyframes: Keyframe[] = samples.map(p => {
+   const offset = mix(distance, 0, p).toFixed(2);
+   return {
+    transform: dirAxis === 'y'
+     ? `translate3d(0, ${offset}px, 0)`
+     : `translate3d(${offset}px, 0, 0)`,
+   };
   });
   const animation = ref.current.animate(keyframes, { duration, easing: 'linear' });
   const cancel = () => animation.cancel();
   reducedMotion?.addEventListener('change', cancel);
   return () => { cancel(); reducedMotion?.removeEventListener('change', cancel); };
- }, [ref, key, order]);
+ }, [ref, key, order, axis]);
 }
 
 /** Keep the native dialog open through its exit, then restore focus before unmounting. */

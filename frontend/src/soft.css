@@ -370,9 +370,9 @@ dialog .actions>button{border-radius:14px}
 
 .compact-date-navigation{display:flex;align-items:center;gap:4px;margin:0;max-width:100%;flex-wrap:nowrap}
 .compact-date-navigation .date-today{padding:10px 20px;margin-right:8px;border-radius:16px;background:var(--surface);min-height:44px;white-space:nowrap}
-.compact-date-navigation .date-step{flex:0 0 36px;width:36px;min-height:40px;padding:8px;border-radius:50%;background:transparent}
+.compact-date-navigation .date-step{flex:0 0 40px;width:40px;height:40px;min-height:40px;padding:0;border-radius:50%;background:transparent}
 .compact-date-navigation .date-step:hover:not(:disabled){background:var(--hover)}
-.compact-date-navigation .date-label{margin:0;width:172px;min-width:0;max-width:none;flex:0 1 172px}
+.compact-date-navigation .date-label{margin:0;width:180px;min-width:0;max-width:none;flex:0 1 180px}
 .compact-date-navigation .date-field>input{height:44px;min-height:44px;padding-left:12px;padding-right:36px;background:transparent}
 .compact-date-navigation .date-field>input:focus{background:var(--hover)}
 .compact-date-navigation .date-field-value{left:12px;font-size:15px;font-weight:500}

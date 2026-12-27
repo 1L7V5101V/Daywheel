@@ -4,7 +4,7 @@ import Dialog from '../../components/shared/Dialog';
 import DateNavigation from '../../components/shared/DateNavigation';
 import DateInput from '../../components/shared/DateInput';
 import { memo, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { Bell, ChevronRight, Equal } from 'lucide-react';
+import { Bell, ChevronRight } from 'lucide-react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { timewheelApi, type ActivityType, type Boundary, type RecordInput, type Records, type Selection } from '../../api/timewheel';
@@ -81,7 +81,7 @@ function QuickButton({ type, disabled, color, onQuick, onLong, onMove, before, a
             onMove(type.id, target);
     } }} onPointerCancel={() => { if (gesture.current)
         clearTimeout(gesture.current.timer); gesture.current = null; setSorting(false); }}>
- <span className="quick-activity-label">{type.name}</span>{type.id !== 'unrecorded' && <span className="quick-sort-handle" data-sort-handle title="拖动排序" aria-hidden="true"><Equal size={16} strokeWidth={1.5}/></span>}</button>;
+ <span className="quick-activity-label">{type.name}</span>{type.id !== 'unrecorded' && <span className="quick-sort-handle" data-sort-handle title="拖动排序" aria-hidden="true"><span className="quick-sort-bar"/></span>}</button>;
 }
 function SqueezeDialog({ onConfirm, onCancel: closeImmediately, label }: {
     onConfirm: () => void;

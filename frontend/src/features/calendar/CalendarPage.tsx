@@ -51,7 +51,7 @@ export default function CalendarPage() {
   setFailure(''); eventEditor.create(prefill ?? { is_all_day: false, ...computeRescheduledRange({ targetDay: date, startMin: 540, endMin: 600 }) });
  }
  const content = useRef<HTMLDivElement>(null);
- useContentMotion(content, view + date, Number(date.replaceAll('-', '')) * 3 + ['day', 'week', 'month'].indexOf(view));
+ useContentMotion(content, view + date, Number(date.replaceAll('-', '')) * 3 + ['day', 'week', 'month'].indexOf(view), 'x');
  const viewName = { day: '日', week: '周', month: '月' }[view];
  return <section className="calendar-page module-page" aria-busy={busy || eventEditor.busy || events.isFetching}>
   <header className="calendar-heading"><h1>日历</h1><Button className="primary" aria-label="+ 新建日程" disabled={!writable || locked} onClick={() => create()}><Plus size={20} aria-hidden="true"/>新建日程</Button></header>

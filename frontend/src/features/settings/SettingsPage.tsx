@@ -375,7 +375,7 @@ export default function SettingsPage({ user }: { user: User }) {
    </div>
   </header>
   <div className="settings-layout">
-   <nav ref={navRef} className="settings-nav" aria-label="设置分组">
+   <MotionNav liquidGlass navRef={navRef} selected={activeId} className="settings-nav" aria-label="设置分组">
     {settingsGroups.map(group => <div key={group.label} className="settings-nav-group">
      <span className="settings-nav-caption">{group.label}</span>
      {group.items.map(section => {
@@ -384,7 +384,7 @@ export default function SettingsPage({ user }: { user: User }) {
       return <a key={section.id} href={'#settings-' + section.id} className={isActive ? 'active' : undefined} aria-current={isActive ? 'true' : undefined} onClick={() => setActiveId(section.id)}><Icon size={16} aria-hidden="true"/><span>{section.label}</span></a>;
      })}
     </div>)}
-   </nav>
+   </MotionNav>
    <div className="settings-panels">
     <Appearance user={user}/>
     <RemindersPanel/>

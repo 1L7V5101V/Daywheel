@@ -1,16 +1,16 @@
 import DateInput from '../../components/shared/DateInput';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Equal, Pencil, Archive, ArchiveRestore, ArrowUp, ArrowDown, Trash2 } from 'lucide-react';
 import { journalApi, type JournalItem, type JournalEntries, type JournalEntry } from '../../api/journal';
 import { queryClient } from '../../api/client';
 import { LoadError } from '../../components/shared/Feedback';
-import NumberPop from '../../components/shared/NumberPop';
 import { selectedDate, shiftDate } from '../../lib/calendar';
 import { localDate } from '../../lib/timewheel';
 import { applyJournalEntry, canRecord, journalWeek, previewJournalEntry } from '../../lib/journal';
 import JournalHeader from './JournalHeader';
+import MotionNav from '../../components/shared/MotionNav';
 import JournalItemEditor from './JournalItemEditor';
 import JournalItemMenu from './JournalItemMenu';
 export default function JournalPage() {
@@ -92,7 +92,7 @@ export default function JournalPage() {
  }
  return <section className="module-page journal-page" aria-busy={busy || entries.isFetching}><JournalHeader/>
   <div className="journal-toolbar journal-date-toolbar"><div className="date-navigation"><button type="button" className="date-today" disabled={!today} onClick={() => today && setSearch({ date: today })}>今天</button><button className="date-step" title="上一周" onClick={() => setSearch({ date: shiftDate(date, -7) })} aria-label="上一周"><ChevronLeft size={20}/></button><button className="date-step" title="下一周" onClick={() => setSearch({ date: shiftDate(date, 7) })} aria-label="下一周"><ChevronRight size={20}/></button></div><label><span className="sr-only">跳转日期</span><DateInput type="date" value={date} max={today} onChange={e => e.target.value && setSearch({ date: e.target.value })}/></label></div>
-  <nav className="journal-week" aria-label="周历">{week.map((day, i) => <button key={day} disabled={!canRecord(day, today)} aria-current={day === date ? 'date' : undefined} onClick={() => setSearch({ date: day })}><span>周{'一二三四五六日'[i]}</span><strong className="font-mono-time">{Number(day.slice(8))}</strong><i className={displayedEntries?.recorded_dates.includes(day) ? 'recorded' : ''}/></button>)}</nav>
+  <MotionNav liquidGlass selected={date} className="journal-week" aria-label="周历">{week.map((day, i) => <button key={day} disabled={!canRecord(day, today)} aria-current={day === date ? 'date' : undefined} onClick={() => setSearch({ date: day })}><span>周{'一二三四五六日'[i]}</span><strong className="font-mono-time">{Number(day.slice(8))}</strong><i className={displayedEntries?.recorded_dates.includes(day) ? 'recorded' : ''}/></button>)}</MotionNav>
   <div className="journal-toolbar journal-manage-toolbar">{manage && <button className="journal-archive-toggle" aria-pressed={archived} onClick={() => setArchived(!archived)}>{archived ? '查看活跃项目' : '查看已归档'}</button>}<button aria-pressed={manage} onClick={() => { setManage(!manage); setArchived(false); }}>{manage ? '完成管理' : '管理'}</button></div>
   {entries.data && date > entries.data.server_today && <p className="muted">未来日期仅供查看，不能打卡或清空。</p>}
   {message && <p className="feedback error" role="alert">{message}</p>}
@@ -100,7 +100,12 @@ export default function JournalPage() {
   {((items.isPending && !items.data) || (entries.isPending && !entries.data)) && <p role="status">正在读取身体日志…</p>}
   <div className={'journal-list' + (manage ? ' is-managing' : '')}>{visible.map(item => {
    const count = counts.get(item.id) ?? 0;
-   return <div className={'journal-item' + (dragging === item.id ? ' dragging' : '')} key={item.id} data-journal-id={item.id}>
+   const depth = count <= 0 ? 0 : [0, 30, 50, 70, 86, 100][Math.min(count, 5)];
+   const cardTint = count <= 0 ? 0 : Math.min(34, 8 + count * 6);
+   const itemStyle = !manage && count > 0
+    ? { '--journal-color': item.color, '--journal-depth': `${depth}%`, '--journal-card-tint': `${cardTint}%` } as CSSProperties
+    : undefined;
+   return <div className={'journal-item' + (!manage && count > 0 ? ' has-count' : '') + (dragging === item.id ? ' dragging' : '')} key={item.id} data-journal-id={item.id} style={itemStyle}>
     {manage && !archived && <button className="journal-grip" aria-label={'拖动排序 ' + item.name} disabled={busy} title="拖动排序，或按 Alt + 方向键移动" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" onKeyDown={event => { if (!event.altKey || !['ArrowUp', 'ArrowDown'].includes(event.key)) return; event.preventDefault(); const target = active[active.indexOf(item) + (event.key === 'ArrowUp' ? -1 : 1)]; if (target) reorder(item.id, target.id); }} onClick={e => e.stopPropagation()} onPointerDown={e => { if (busy) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); drag.current = { id: item.id, x: e.clientX, y: e.clientY }; }} onPointerMove={e => { if (drag.current && Math.hypot(e.clientX - drag.current.x, e.clientY - drag.current.y) > 6) setDragging(item.id); }} onPointerCancel={() => { drag.current = undefined; setDragging(undefined); }} onPointerUp={e => {
      const start = drag.current; drag.current = undefined; setDragging(undefined);
      if (!start || Math.hypot(e.clientX - start.x, e.clientY - start.y) <= 6) return;
@@ -108,7 +113,7 @@ export default function JournalPage() {
      if (target) reorder(start.id, target);
     }}><Equal size={16} strokeWidth={1.5}/></button>}
     {manage ? <button className="journal-card-body journal-edit-row" disabled={busy} aria-label={'编辑 ' + item.name} onClick={() => setEditor({ item })}><span className="journal-emoji">{item.icon}</span><span>{item.name}</span></button> : <><button className="journal-card-body" disabled={busy || !writable || archived || count >= 99 || manage} aria-label={`${item.name}，${count} 次，点击加一次`} onClick={() => record(item, false)}><span className="journal-emoji">{item.icon}</span><span>{item.name}</span></button>
-    <button className={'journal-count font-mono-time' + (count ? ' filled' : '')} aria-label={`清空 ${item.name}，当前 ${count} 次`} disabled={busy || !writable || archived || manage || count === 0} onClick={e => { e.stopPropagation(); record(item, true); }}>{count ? <NumberPop value={count} /> : <span/>}</button></>}
+    <button className={'journal-count' + (count ? ' filled' : '')} aria-label={`清空 ${item.name}，当前 ${count} 次`} title={count ? `已记录 ${count} 次，点击清空` : undefined} disabled={busy || !writable || archived || manage || count === 0} onClick={e => { e.stopPropagation(); record(item, true); }}><span className="journal-depth-dot" aria-hidden="true"/></button></>}
     {manage && <JournalItemMenu name={item.name} disabled={busy} actions={[
      { label: '编辑', icon: <Pencil size={17}/>, run: () => setEditor({ item }) },
      ...(!archived ? [

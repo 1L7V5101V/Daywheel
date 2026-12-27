@@ -258,7 +258,7 @@ html.dark .sidebar { background:#0F0F12 }
 .brand-mark { width:36px; height:36px; border-radius:10px; background:linear-gradient(150deg,#56b7ff,#007aff 55%,#4653dc) }
 .brand-mark svg { color:white }
 .sidebar nav { gap:4px; margin-top:36px }
-.sidebar nav a { color:var(--muted); font-size:15px; padding:12px 14px; min-height:48px; gap:13px; border-radius:11px }
+.sidebar nav a { color:var(--muted); font-size:15px; padding:12px 14px; min-height:48px; gap:13px; border-radius:12px }
 .sidebar nav a svg { color:var(--muted); stroke-width:1.85 }
 .sidebar nav a:hover { color:var(--text); background:var(--field) }
 .sidebar nav a:hover svg { color:var(--text) }
@@ -375,11 +375,22 @@ html.dark .quick-activity.sorting { background:color-mix(in srgb,var(--activity-
 .journal-date-toolbar .date-field-value { font-size:14px; left:12px }
 .journal-week,.journal-item,.calendar-grid-frame,.calendar-month { border-radius:var(--radius-panel) }
 .journal-week button { border-radius:13px }
+.journal-week .motion-nav-indicator { border-radius:13px; background:var(--tint); box-shadow:none }
 .journal-week button[aria-current=date] { background:var(--tint); color:white }
+.journal-week[data-motion-ready] button[aria-current=date] { background:transparent; box-shadow:none }
 .journal-week button[aria-current=date] span { color:inherit }
 .journal-week button[aria-current=date] i.recorded { background:white }
+.journal-count { transition:background-color 220ms var(--motion-ease),box-shadow 220ms var(--motion-ease),border-color 220ms var(--motion-ease),scale var(--motion-feedback) var(--motion-spring) }
 .journal-count:not(.filled) { background:var(--field); color:var(--muted); box-shadow:inset 0 0 0 1px var(--hairline) }
-.journal-item { padding-block:9px }
+.journal-count.filled {
+ background-color:color-mix(in srgb,var(--journal-color,var(--tint)) var(--journal-depth,100%),var(--surface));
+ border-color:transparent;
+}
+.journal-item { padding-block:9px; transition:background-color 220ms var(--motion-ease),box-shadow 220ms var(--motion-ease) }
+.journal-item.has-count {
+ background:color-mix(in srgb,var(--journal-color,var(--tint)) var(--journal-card-tint,12%),var(--surface));
+ box-shadow:var(--card-shadow),inset 0 0 0 1px color-mix(in srgb,var(--journal-color,var(--tint)) calc(var(--journal-card-tint,12%) * 1.4),transparent);
+}
 .journal-list.is-managing .journal-item:hover { background:var(--field) }
 .journal-add { min-height:46px; background:transparent; color:var(--accent); font-weight:600; box-shadow:none }
 .journal-add:hover:not(:disabled) { background:var(--accent-soft) }
@@ -398,6 +409,7 @@ html.dark .journal-day-fill { opacity:.36 }
 .is-today .calendar-date-number,html.dark .is-today .calendar-date-number { background:var(--calendar-today); color:#fff }
 .calendar-sources button { border-radius:10px; background:transparent; color:var(--muted); box-shadow:inset 0 0 0 1px var(--hairline) }
 .calendar-sources button[aria-pressed=true] { background:var(--surface); color:var(--text); font-weight:500; opacity:1; box-shadow:var(--card-shadow) }
+.calendar-chip:disabled,.calendar-event-body:disabled,.calendar-resize:disabled,.calendar-more:disabled { opacity:1 }
 .calendar-timed-event { background:color-mix(in srgb,var(--event-color) 16%,var(--surface)); box-shadow:inset 3px 0 0 var(--event-color); color:color-mix(in srgb,var(--event-color) 42%,#15171c) }
 .calendar-event-body:hover { background:color-mix(in srgb,var(--event-color) 10%,transparent) }
 .calendar-chip { border-radius:7px; background:color-mix(in srgb,var(--event-color) 15%,var(--surface)); box-shadow:inset 3px 0 0 var(--event-color); color:color-mix(in srgb,var(--event-color) 42%,#15171c) }
@@ -428,6 +440,8 @@ html.dark .calendar-chip:hover { background:color-mix(in srgb,var(--event-color)
 }
 .settings-nav a:hover,.settings-nav a:focus-visible { background:var(--surface); color:var(--accent) }
 .settings-nav a.active { background:var(--surface); color:var(--accent); font-weight:600; box-shadow:0 1px 3px #0001 }
+.settings-nav .motion-nav-indicator { border-radius:var(--radius-control); background:var(--surface); box-shadow:0 1px 3px #0001 }
+.settings-nav[data-motion-ready] a.active { background:transparent; box-shadow:none }
 .settings-nav a svg { flex-shrink:0 }
 .settings-panel,.settings-panel:first-of-type { grid-template-columns:1fr; gap:20px; margin-top:0; padding:26px 28px }
 .settings-panel .panel-heading {
@@ -562,6 +576,8 @@ input[type=file]::file-selector-button:hover { background:var(--accent-soft) }
  .settings-nav a { justify-content:flex-start; gap:10px; padding:9px 12px; min-height:40px; border-radius:12px; font-size:14px }
  .settings-nav a:hover,.settings-nav a:focus-visible { background:var(--hover); color:var(--text) }
  .settings-nav a.active,.settings-nav a.active:hover { background:var(--accent-soft); color:var(--accent); font-weight:600; box-shadow:none }
+ .settings-nav .motion-nav-indicator { border-radius:12px; background:var(--accent-soft); box-shadow:none }
+ .settings-nav[data-motion-ready] a.active,.settings-nav[data-motion-ready] a.active:hover { background:transparent; box-shadow:none }
 }
 @media(min-width:1160px) {
  .data-exchange-grid { grid-template-columns:minmax(0,1fr) minmax(0,1fr) }

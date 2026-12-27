@@ -26,6 +26,9 @@ html:not(.dark) .app-shell {
  box-shadow:0 1px 4px rgb(25 60 110 / 9%);
  border-radius:11px;
 }
+#page-content .motion-nav.segmented>:is(button,a) {
+ border-radius:11px;
+}
 .app-shell .date-today {
  background:var(--accent-soft);
  color:var(--text);
@@ -61,14 +64,14 @@ html:not(.dark) .app-shell {
 .timewheel-page .timewheel-views[data-motion-ready] a.active{background:transparent}
 
 .timewheel-page .timewheel-header-controls{margin:0;width:auto;flex-shrink:0}
-.timewheel-page .compact-date-navigation{gap:10px;align-items:center}
-.timewheel-page .date-today,.timewheel-day-page .wheel-schedules>header button{background:var(--accent-soft);color:var(--text);box-shadow:none;border:0;border-radius:12px;font-weight:650;font-size:16px;padding:8px 15px;min-height:42px}
+.timewheel-page .compact-date-navigation{gap:4px;align-items:center}
+.timewheel-page .date-today,.timewheel-day-page .wheel-schedules>header button{background:var(--accent-soft);color:var(--text);box-shadow:none;border:0;border-radius:12px;font-weight:650;font-size:15px;padding:0 16px;min-height:44px;margin-right:8px}
 .timewheel-page .date-today:hover:not(:disabled),.timewheel-day-page .wheel-schedules>header button:hover:not(:disabled){background:var(--hover)}
-.timewheel-page .date-step{background:transparent;box-shadow:none;color:var(--text)}
+.timewheel-page .date-step{flex:0 0 40px;width:40px;height:40px;min-height:40px;padding:0;border-radius:50%;background:transparent;box-shadow:none;color:var(--accent)}
 .timewheel-page .date-step:hover:not(:disabled){background:var(--field)}
-.timewheel-page .compact-date-navigation .date-label{width:218px;max-width:100%;margin:0}
-.timewheel-page .compact-date-navigation .date-field>input{height:46px;border-radius:13px}
-.timewheel-page .compact-date-navigation .date-field-value{font-size:17px;color:var(--text)}
+.timewheel-page .compact-date-navigation .date-label{flex:0 0 184px;width:184px;max-width:100%;margin:0 0 0 8px}
+.timewheel-page .compact-date-navigation .date-field>input{height:44px;border-radius:12px}
+.timewheel-page .compact-date-navigation .date-field-value{font-size:15px;color:var(--text)}
 .timewheel-day-page .timewheel-layout{padding:0;margin-top:35px;grid-template-columns:minmax(0,43fr) minmax(0,57fr);gap:20px;background:transparent;box-shadow:none;border:0;border-radius:0;align-items:start}
 .timewheel-day-page .wheel-column{padding-top:34px;min-width:0}
 .timewheel-day-page .wheel-wrap{max-width:660px;margin:0 auto}
@@ -124,8 +127,10 @@ html.dark .dashboard-wheel-track{fill:var(--field)}
 }
 .timewheel-day-page .quick-activity::before,.timewheel-day-page .quick-activity::after{display:none}
 .timewheel-day-page .quick-activity>.quick-activity-label{flex:1;min-width:0;text-align:center;overflow-wrap:anywhere}
-.timewheel-day-page .quick-activity>.quick-sort-handle{position:absolute;top:0;bottom:0;right:0;width:24px;min-height:0;margin:0;opacity:0;pointer-events:none}
-.timewheel-day-page .quick-activity:hover>.quick-sort-handle,.timewheel-day-page .quick-activity:focus-visible>.quick-sort-handle{opacity:.55;pointer-events:auto}
+.timewheel-day-page .quick-activity>.quick-sort-handle{position:absolute;top:0;bottom:0;right:2px;width:18px;min-height:0;margin:0;display:grid;place-items:center;color:currentColor;opacity:0;pointer-events:none;box-shadow:none;background:none}
+.timewheel-day-page .quick-sort-bar{width:3px;height:14px;border-radius:2px;background:currentColor}
+.timewheel-day-page .quick-activity:hover>.quick-sort-handle,.timewheel-day-page .quick-activity:focus-visible>.quick-sort-handle{opacity:.42;pointer-events:auto}
+.timewheel-day-page .quick-activity>.quick-sort-handle:hover{opacity:.75}
 .timewheel-day-page .quick-activity:hover:not(:disabled){background:color-mix(in srgb,var(--activity-color) 27%,var(--surface))}
 .timewheel-day-page .quick-activity.sorting{background:color-mix(in srgb,var(--activity-color) 33%,var(--surface));outline:2px solid var(--focus)}
 .timewheel-day-page .quick-activity[data-activity-id="unrecorded"]{background:var(--field);color:var(--muted);box-shadow:none;grid-column:3}

@@ -301,6 +301,7 @@ export function GlassLens({
       fade?.cancel()
       fade = null
       if (target) place(target)
+      canvas.style.opacity = ''
       delete root.dataset.glassMoving
       delete root.dataset.glassTraveling
       view.dirty = true
@@ -353,6 +354,15 @@ export function GlassLens({
         else if ('glassMoving' in root.dataset) root.dataset.glassTraveling = ''
         const e = stepSpring(press, open ? 1 : 0, SPRINGS.press, dt)
         const g = stepSpring(bud, leaving ? 0 : 1, SPRINGS.press, dt)
+        // Once settled over the target, blend the WebGL gloss smoothly into the CSS highlight beneath it
+        // instead of popping off in a single frame when stop() clears the canvas.
+        const settle = clamp(press.x)
+        if (!open && !leaving && settle < 0.18) {
+          delete root.dataset.glassMoving
+          canvas.style.opacity = String(settle / 0.18)
+        } else if (open) {
+          canvas.style.opacity = ''
+        }
         if (leaving && bud.x < 0.02) {
           stop()
           return false
@@ -403,7 +413,7 @@ export function GlassLens({
           // within the corner, and the bend keeps the depth it has on a pill.
           bevel: pill ? bevel : Math.min(bevel, (radius / unit) * 1.2),
           band: pill ? undefined : bevel * 0.35,
-          shadow: 0.12 * lerp(0.55, 1, pc),
+          shadow: 0.12 * pc,
           shadowSoftness: 34 * OPTICS * lerp(0.6, 1, pc),
           shadowOffset: 22 * OPTICS * lerp(0.5, 1, pc),
           strength: pc,

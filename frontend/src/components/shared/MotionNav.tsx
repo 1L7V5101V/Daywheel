@@ -1,4 +1,4 @@
-import { lazy, Suspense, useLayoutEffect, useRef, type HTMLAttributes } from 'react';
+import { lazy, Suspense, useLayoutEffect, useRef, type HTMLAttributes, type RefObject } from 'react';
 import { motionAllowed } from './motion';
 import { sampleDualEdgeSpringKeyframes } from './d3motion';
 
@@ -12,9 +12,9 @@ const positions = new Map<string, { selected: string; rect: Rect }>();
 
 // The lens uses these selectors for closest() and matches() as well as querying the track.
 const ITEM_SELECTOR = 'a, button';
-const SELECTED_SELECTOR = '.active, [aria-pressed="true"], [aria-selected="true"]';
+const SELECTED_SELECTOR = '.active, [aria-pressed="true"], [aria-selected="true"], [aria-current="date"], [aria-current="true"]';
 
-export default function MotionNav({ as: Element = 'nav', selected, memoryKey, segmented = false, className = '', children, ...props }: HTMLAttributes<HTMLElement> & { as?: 'nav' | 'div'; selected: string; memoryKey?: string; segmented?: boolean }) {
+export default function MotionNav({ as: Element = 'nav', selected, memoryKey, segmented = false, liquidGlass = segmented, navRef, className = '', children, ...props }: HTMLAttributes<HTMLElement> & { as?: 'nav' | 'div'; selected: string; memoryKey?: string; segmented?: boolean; liquidGlass?: boolean; navRef?: RefObject<HTMLElement | null> }) {
  const root = useRef<HTMLElement>(null), indicator = useRef<HTMLSpanElement>(null);
  const animation = useRef<Animation | null>(null);
  const initial = useRef(memoryKey ? positions.get(memoryKey) : undefined);
@@ -38,11 +38,23 @@ export default function MotionNav({ as: Element = 'nav', selected, memoryKey, se
     return;
    }
    if (!target.offsetWidth || !nav.offsetWidth) return;
-   const next = { x: target.offsetLeft, y: target.offsetTop, width: target.offsetWidth, height: target.offsetHeight };
+   const bounds = nav.getBoundingClientRect();
+   const targetBounds = target.getBoundingClientRect();
+   const next = {
+    x: targetBounds.left - bounds.left - nav.clientLeft + nav.scrollLeft,
+    y: targetBounds.top - bounds.top - nav.clientTop + nav.scrollTop,
+    width: targetBounds.width,
+    height: targetBounds.height,
+   };
    const old = previous.current;
    if (!animate && old && Object.keys(next).every(key => next[key as keyof Rect] === old.rect[key as keyof Rect])) return;
-   const live = plate.getBoundingClientRect(), bounds = nav.getBoundingClientRect();
-   const from = plate.hasAttribute('data-ready') ? { x: live.left - bounds.left - nav.clientLeft, y: live.top - bounds.top - nav.clientTop, width: live.width, height: live.height } : old?.rect;
+   const live = plate.getBoundingClientRect();
+   const from = plate.hasAttribute('data-ready') ? {
+    x: live.left - bounds.left - nav.clientLeft + nav.scrollLeft,
+    y: live.top - bounds.top - nav.clientTop + nav.scrollTop,
+    width: live.width,
+    height: live.height,
+   } : old?.rect;
    animation.current?.cancel();
    Object.assign(plate.style, { width: next.width + 'px', height: next.height + 'px', transform: `translate(${next.x}px, ${next.y}px)` });
    plate.dataset.ready = 'true';
@@ -59,10 +71,10 @@ export default function MotionNav({ as: Element = 'nav', selected, memoryKey, se
   measure(true);
   const observer = new ResizeObserver(() => measure(false));
   observer.observe(nav);
-  Array.from(nav.children).filter(child => child !== plate).forEach(child => observer.observe(child));
+  nav.querySelectorAll<HTMLElement>(ITEM_SELECTOR).forEach(child => observer.observe(child));
   return () => { observer.disconnect(); };
  }, [selected, memoryKey, segmented]);
- return <Element {...props} ref={element => { root.current = element; }} className={'motion-nav ' + (segmented ? 'segmented ' : '') + className}
+ return <Element {...props} ref={element => { root.current = element; if (navRef) (navRef as { current: HTMLElement | null }).current = element; }} className={'motion-nav ' + (segmented ? 'segmented ' : '') + className}
   onKeyDown={event => {
    props.onKeyDown?.(event);
    if (!segmented || event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey) return;
@@ -76,7 +88,7 @@ export default function MotionNav({ as: Element = 'nav', selected, memoryKey, se
    next.focus({ preventScroll: true });
    next.click();
   }}>
-  {segmented && (
+  {liquidGlass && (
    <Suspense fallback={null}>
     <GlassLens
      value={selected}
